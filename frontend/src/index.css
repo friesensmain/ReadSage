@@ -1,0 +1,253 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    --background: 222 22% 8%;
+    --foreground: 213 25% 92%;
+    --panel: 222 20% 11%;
+    --panel-foreground: 213 25% 92%;
+    --sidebar: 222 24% 7%;
+    --sidebar-foreground: 213 18% 82%;
+    --sidebar-border: 222 18% 15%;
+    --sidebar-muted: 218 12% 55%;
+    --sidebar-active: 258 85% 66%;
+    --border: 220 15% 19%;
+    --input: 220 15% 24%;
+    --ring: 258 85% 68%;
+    --primary: 258 85% 66%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 15% 16%;
+    --secondary-foreground: 213 20% 88%;
+    --muted: 220 15% 15%;
+    --muted-foreground: 218 12% 62%;
+    --accent: 190 85% 55%;
+    --accent-foreground: 222 30% 10%;
+    --destructive: 0 72% 58%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 58% 46%;
+    --success-foreground: 150 30% 8%;
+    --warning: 38 92% 56%;
+    --warning-foreground: 35 40% 10%;
+    --info: 205 90% 58%;
+    --info-foreground: 210 40% 8%;
+    --radius: 0.5rem;
+  }
+
+  .light {
+    --background: 220 20% 97%;
+    --foreground: 222 30% 12%;
+    --panel: 0 0% 100%;
+    --panel-foreground: 222 30% 12%;
+    --sidebar: 220 22% 94%;
+    --sidebar-foreground: 222 22% 22%;
+    --sidebar-border: 220 14% 85%;
+    --sidebar-muted: 220 10% 45%;
+    --sidebar-active: 258 75% 56%;
+    --border: 220 14% 86%;
+    --input: 220 14% 80%;
+    --ring: 258 75% 58%;
+    --primary: 258 75% 56%;
+    --primary-foreground: 0 0% 100%;
+    --secondary: 220 16% 92%;
+    --secondary-foreground: 222 25% 18%;
+    --muted: 220 16% 92%;
+    --muted-foreground: 220 10% 42%;
+    --accent: 194 80% 42%;
+    --accent-foreground: 0 0% 100%;
+    --destructive: 0 70% 50%;
+    --destructive-foreground: 0 0% 100%;
+    --success: 152 55% 36%;
+    --success-foreground: 0 0% 100%;
+    --warning: 35 88% 44%;
+    --warning-foreground: 0 0% 100%;
+    --info: 205 80% 44%;
+    --info-foreground: 0 0% 100%;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    @apply bg-background text-foreground font-sans antialiased;
+    font-size: 13.5px;
+    line-height: 1.5;
+    overflow: hidden;
+  }
+
+  ::selection {
+    background: hsl(var(--primary) / 0.35);
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: hsl(var(--muted-foreground) / 0.35) transparent;
+  }
+
+  *::-webkit-scrollbar {
+    width: 9px;
+    height: 9px;
+  }
+
+  *::-webkit-scrollbar-thumb {
+    background: hsl(var(--muted-foreground) / 0.3);
+    border-radius: 8px;
+    border: 2px solid transparent;
+    background-clip: content-box;
+  }
+
+  *::-webkit-scrollbar-thumb:hover {
+    background: hsl(var(--muted-foreground) / 0.5);
+    background-clip: content-box;
+  }
+
+  :focus-visible {
+    outline: 2px solid hsl(var(--ring));
+    outline-offset: 1px;
+  }
+}
+
+@layer components {
+  .markdown-body {
+    @apply text-[13.5px] leading-relaxed text-foreground;
+    overflow-wrap: anywhere;
+  }
+
+  .markdown-body > *:first-child {
+    margin-top: 0;
+  }
+
+  .markdown-body h1 {
+    @apply mb-4 mt-2 border-b border-border pb-2 text-2xl font-semibold tracking-tight;
+  }
+
+  .markdown-body h2 {
+    @apply mb-3 mt-7 border-b border-border pb-1.5 text-xl font-semibold tracking-tight;
+  }
+
+  .markdown-body h3 {
+    @apply mb-2 mt-5 text-base font-semibold;
+  }
+
+  .markdown-body h4 {
+    @apply mb-2 mt-4 text-sm font-semibold uppercase tracking-wide text-muted-foreground;
+  }
+
+  .markdown-body p {
+    @apply my-3;
+  }
+
+  .markdown-body a {
+    @apply text-accent underline decoration-accent/40 underline-offset-2 hover:decoration-accent;
+  }
+
+  .markdown-body ul {
+    @apply my-3 list-disc space-y-1 pl-6;
+  }
+
+  .markdown-body ol {
+    @apply my-3 list-decimal space-y-1 pl-6;
+  }
+
+  .markdown-body li > ul,
+  .markdown-body li > ol {
+    @apply my-1;
+  }
+
+  .markdown-body blockquote {
+    @apply my-3 border-l-2 border-primary/60 bg-muted/40 py-1.5 pl-4 pr-3 text-muted-foreground;
+  }
+
+  .markdown-body code {
+    @apply rounded bg-muted px-1.5 py-0.5 font-mono text-[12px] text-foreground;
+  }
+
+  .markdown-body pre {
+    @apply my-3 overflow-x-auto rounded-md border border-border bg-[hsl(222_24%_7%)] p-3.5 text-[12.5px] leading-relaxed;
+  }
+
+  .light .markdown-body pre {
+    @apply bg-[hsl(222_25%_13%)] text-slate-100;
+  }
+
+  .markdown-body pre code {
+    @apply bg-transparent p-0 text-inherit;
+  }
+
+  .markdown-body table {
+    @apply my-3 block w-full overflow-x-auto border-collapse text-[12.5px];
+  }
+
+  .markdown-body th {
+    @apply border border-border bg-muted px-3 py-1.5 text-left font-semibold;
+  }
+
+  .markdown-body td {
+    @apply border border-border px-3 py-1.5 align-top;
+  }
+
+  .markdown-body img {
+    @apply my-2 max-w-full rounded-md border border-border;
+  }
+
+  .markdown-body hr {
+    @apply my-6 border-border;
+  }
+
+  .markdown-body details {
+    @apply my-3 rounded-md border border-border bg-muted/30 p-3;
+  }
+
+  .markdown-body summary {
+    @apply cursor-pointer font-medium;
+  }
+
+  .markdown-body kbd {
+    @apply rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px];
+  }
+
+  .panel-surface {
+    @apply rounded-lg border border-border bg-panel;
+  }
+
+  .mono-label {
+    @apply font-mono text-[10.5px] uppercase tracking-[0.12em] text-muted-foreground;
+  }
+}
+
+/* Keep Monaco's scrollbars consistent with the app */
+.monaco-editor .scrollbar .slider {
+  border-radius: 6px;
+}
+
+/* Diff highlighting used by the lightweight DiffView */
+.diff-line-add {
+  background: hsl(var(--success) / 0.14);
+  color: hsl(var(--success) / 1);
+}
+
+.diff-line-del {
+  background: hsl(var(--destructive) / 0.14);
+  color: hsl(var(--destructive) / 1);
+}
+
+.light .diff-line-add {
+  color: hsl(152 60% 26%);
+}
+
+.light .diff-line-del {
+  color: hsl(0 70% 40%);
+}
+
+.diff-line-hunk {
+  color: hsl(var(--info));
+  background: hsl(var(--info) / 0.08);
+}

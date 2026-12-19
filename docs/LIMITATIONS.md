@@ -1,0 +1,62 @@
+# Limitations and honest status
+
+This page records what is implemented, what has been verified, and what remains heuristic or untested. It is meant to
+be read alongside the README's *Testing* and *Known limitations* sections.
+
+## Verified in the build environment
+
+- Backend unit/integration suite: **173 tests passed** (fake providers over ASGI, `httpx.MockTransport` for provider
+  and GitHub HTTP, fake AI adapter for the generation pipeline).
+- Backend static checks: `ruff check app tests` clean; `mypy app --ignore-missing-imports` clean (62 files).
+- Frontend checks: `tsc -b` clean; ESLint clean; **32 Vitest tests in 7 files passed**; Vite production build
+  succeeded.
+- Live smoke test (`scripts/smoke_test.py`) against the running backend serving the production build: **18/18 checks**.
+- Browser E2E (Playwright, Chromium): **1 end-to-end test passed** covering dashboard, ZIP import, auto-analysis,
+  re-analysis, Explorer + locally bundled Monaco, Studio skill plan and missing-provider error, Auditor, empty History,
+  Providers, Templates preview, Settings persistence, theme toggle and command palette.
+
+## Not verified live
+
+| Area | What is covered by tests | What was not exercised live |
+| --- | --- | --- |
+| AI providers (OpenRouter, DeepSeek, OpenAI, Gemini, Anthropic) | Adapter request/response shapes, SSE parsing, model discovery, error mapping with mocked HTTP; generation pipeline with a fake adapter; UI streaming via mocked SSE | Real API calls with real keys, provider-specific rate limits/errors, actual model responses |
+| Full AI generation in a browser | Frontend Studio test drives preview → confirm → SSE → result; backend tests exercise the same endpoints | A browser run against a real provider |
+| GitHub PAT / repositories / branches | Connection and repository listing with mocked GitHub HTTP | A real token and account |
+| GitHub device flow | Start/poll state machine with mocked OAuth responses; disabled-state guidance | Real OAuth App browser authorisation (requires user's own client ID) |
+| GitHub push preview & push | Preview diff rules, `confirm`/`expected_remote_sha` requirements, commit payload with mocked HTTP | A real commit pushed to GitHub |
+| Backup restore / reset in the browser | Backend restore/reset tests; settings UI logic | Click-through of restore upload and workspace reset in E2E (reset intentionally omitted to keep the E2E fixture intact) |
+
+## Heuristic behaviour
+
+- **Static analysis** reads files; it cannot see dynamically registered routes, runtime configuration, generated code
+  or external services. Frameworks/package managers come from manifests and file patterns.
+- **Verification** classifies claims as `verified`, `partially_verified`, `unverified` or `contradicted` using static
+  evidence. `unverified` means not decidable from the snapshot, not false.
+- **Audit scoring** is a weighted heuristic with an explicit disclaimer. Category applicability (for example API
+  reference on projects without an API) is handled but still heuristic.
+- **Secret detection** and **prompt-injection flagging** use pattern rules; they may miss novel formats or flag benign
+  text. Redaction happens before transmission, but treat the evidence preview as the source of truth for what is sent.
+
+## Product scope limits
+
+- Local web application only — no desktop installer, tray app, auto-update or browser extension. Launchers are
+  convenience scripts around `uvicorn`.
+- Single user, local SQLite, no authentication layer beyond loopback/origin protections.
+- Built-in specialists only; no user-editable skill packages.
+- Sequential pipeline with one optional revision pass; no parallel agents or tool-using autonomy.
+- Backups contain database records, not imported repository snapshots; restoring into a workspace without matching
+  projects reports missing projects and skips orphaned records.
+- GitHub device flow is opt-in via your own `READSAGE_GITHUB_CLIENT_ID`; polling is manual.
+- Generated documents live in the app's data directory; writing to the imported snapshot's `generated/` folder is an
+  explicit per-document action. Pushing to GitHub is never automatic.
+
+## Environment notes from this build
+
+- The Playwright E2E run used `PLAYWRIGHT_CHROMIUM_EXECUTABLE` pointing at a preinstalled Chromium build because the
+  browser revision bundled with the installed Playwright version was not downloaded. On a clean machine run
+  `npx playwright install chromium` and leave the variable unset.
+- The Vite build warns about the Monaco chunk size (~3.35 MB minified / ~862 kB gzipped). This is expected for a
+  locally bundled editor.
+- `pytest` reports one Starlette deprecation warning about `httpx` in FastAPI's `TestClient`; it comes from the
+  dependency, not application code.
+- No git repository was initialized in the delivery workspace.

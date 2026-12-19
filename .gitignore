@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+backend/.venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+htmlcov/
+.coverage
+
+# Environment and secrets (never commit real credentials)
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+credentials.enc
+credentials.enc.credential.key
+*.credential.key
+readsage.db
+readsage.db-*
+*.sqlite
+*.sqlite3
+
+# Local ReadSage data
+data/
+.readsage/
+
+# Frontend
+frontend/node_modules/
+frontend/dist/
+frontend/test-results/
+frontend/playwright-report/
+frontend/e2e/.tmp-data/
+frontend/e2e/fixtures/*.zip
+frontend/blob-report/
+*.tsbuildinfo
+
+# Editors and OS noise
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/
+*.swp
