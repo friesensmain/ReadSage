@@ -122,7 +122,7 @@ describe('StudioPage', () => {
     const { calls } = mockFetch([
       [
         '/api/projects/p1/generate/preview',
-        () => errorResponse(409, 'conflict', 'No AI provider is configured.', { action: 'configure_provider' }),
+        () => errorResponse(409, 'provider_not_configured', 'No AI provider is configured.', { action: 'configure_provider' }),
       ],
       ...baseHandlers().filter(([pattern]) => pattern !== '/api/projects/p1/generate/preview'),
     ]);

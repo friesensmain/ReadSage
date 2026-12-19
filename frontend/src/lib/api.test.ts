@@ -22,7 +22,7 @@ describe('api client', () => {
     ]);
     await expect(api.previewTransmission('p1', { doc_type: 'readme' })).rejects.toMatchObject({
       name: 'ApiError',
-      code: 'conflict',
+      code: 'provider_not_configured',
       status: 409,
       details: { action: 'configure_provider' },
     });
