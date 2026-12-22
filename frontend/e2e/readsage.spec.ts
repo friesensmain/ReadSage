@@ -78,7 +78,8 @@ test('ReadSage end-to-end without an AI provider: import, analyse, explore, plan
   await expect(page.getByText('Detected stack')).toBeVisible();
 
   // ---- Repository Explorer with the locally bundled Monaco editor ---------
-  await nav(page, 'Repository Explorer');
+  // The Explorer opens from the project workspace (it is not a sidebar item).
+  await page.getByRole('link', { name: 'Explorer', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Repository Explorer', level: 1 })).toBeVisible();
   const treeFile = page.getByRole('button', { name: 'main.py', exact: true });
   await expect(treeFile).toBeVisible({ timeout: 20_000 });
@@ -110,22 +111,25 @@ test('ReadSage end-to-end without an AI provider: import, analyse, explore, plan
   await expect(page.getByText('Heuristic, evidence-limited audit')).toBeVisible();
   await expect(page.getByText('Findings', { exact: true })).toBeVisible();
 
-  // ---- History is honestly empty without generations -----------------------
-  await nav(page, 'Generation History');
+  // ---- History is honestly empty without generations (Studio → History tab)
+  await nav(page, 'Documentation Studio');
+  await page.getByRole('tab', { name: 'History' }).click();
   await expect(page.getByText('No generations recorded')).toBeVisible();
 
-  // ---- Providers page ------------------------------------------------------
-  await nav(page, 'AI Providers');
+  // ---- Connections → AI Providers -----------------------------------------
+  await nav(page, 'Connections');
+  await expect(page.getByRole('heading', { name: 'Connections', level: 1 })).toBeVisible();
+  await page.getByRole('tab', { name: 'AI Providers' }).click();
   for (const label of ['OpenRouter', 'DeepSeek', 'OpenAI', 'Google Gemini', 'Anthropic Claude']) {
     await expect(page.getByRole('heading', { name: label, exact: true })).toBeVisible();
   }
   await expect(page.getByText('No provider configured').first()).toBeVisible();
   await expect(page.getByRole('link', { name: /Docs/ }).first()).toBeVisible();
 
-  // ---- Templates gallery and live preview ---------------------------------
-  await nav(page, 'Templates');
-  await expect(page.getByRole('heading', { name: 'README Templates', level: 1 })).toBeVisible();
-  await expect(page.getByRole('button', { name: /Minimal/ }).first()).toBeVisible();
+  // ---- Templates gallery and live preview (Studio → Templates tab) --------
+  await nav(page, 'Documentation Studio');
+  await page.getByRole('tab', { name: 'Templates' }).click();
+  await expect(page.getByRole('button', { name: /Minimal/ }).first()).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('.markdown-body h1').first()).toBeVisible();
   await page.getByRole('button', { name: /Minimal/ }).first().click();
   await expect(page.getByRole('link', { name: /Use this template/ })).toBeVisible();
@@ -141,19 +145,19 @@ test('ReadSage end-to-end without an AI provider: import, analyse, explore, plan
   await expect(page.getByLabel('Excluded paths')).toHaveValue('vendor\ne2e-tmp');
   await expect(page.getByRole('link', { name: /Download backup JSON/ })).toHaveAttribute('href', '/api/settings/backup');
 
-  // ---- Theme toggle --------------------------------------------------------
-  await page.getByRole('button', { name: 'Switch to light theme' }).click();
-  await expect(page.locator('html')).toHaveClass(/light/);
-  await page.getByRole('button', { name: 'Switch to dark theme' }).click();
-  await expect(page.locator('html')).toHaveClass(/dark/);
+  // ---- Color themes (Settings → Appearance) --------------------------------
+  await page.getByRole('button', { name: /White/ }).click();
+  await expect(page.locator('html')).toHaveClass(/theme-white/);
+  await page.getByRole('button', { name: /Navy/ }).click();
+  await expect(page.locator('html')).toHaveClass(/theme-navy/);
 
   // ---- Command palette -----------------------------------------------------
   await page.keyboard.press('Control+k');
   const palette = page.getByRole('dialog', { name: 'Command palette' });
   await expect(palette).toBeVisible();
-  await palette.getByLabel('Search commands').fill('Generation History');
+  await palette.getByLabel('Search commands').fill('Documentation Auditor');
   await page.keyboard.press('Enter');
-  await expect(page).toHaveURL(/\/history$/);
+  await expect(page).toHaveURL(/\/auditor$/);
 
   expect(pageErrors, `Uncaught page errors: ${pageErrors.join(' | ')}`).toEqual([]);
 });

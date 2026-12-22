@@ -1,25 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Boxes,
+  ArrowRight,
   Command,
-  FileClock,
   FolderGit2,
-  Github,
   LayoutDashboard,
-  LayoutTemplate,
-  Moon,
+  Palette,
+  Plug,
   Search,
   Settings,
   ShieldCheck,
-  Sparkles,
-  Sun,
   Wand2,
-  ArrowRight,
 } from 'lucide-react';
-import { useUiStore } from '@/stores/ui';
+import { useUiStore, type Theme } from '@/stores/ui';
 import { useProjectsQuery } from '@/hooks/queries';
 import { cn } from '@/lib/utils';
+import { useTranslation, type TranslationKey } from '@/i18n';
 import { Kbd } from '@/components/ui/feedback';
 
 interface PaletteEntry {
@@ -31,13 +27,22 @@ interface PaletteEntry {
   group: string;
 }
 
+const THEME_LABEL_KEYS: Record<Theme, TranslationKey> = {
+  navy: 'theme.navy',
+  black: 'theme.black',
+  white: 'theme.white',
+  darkred: 'theme.darkred',
+};
+
 export function CommandPalette() {
   const open = useUiStore((s) => s.paletteOpen);
   const setOpen = useUiStore((s) => s.setPaletteOpen);
-  const toggleTheme = useUiStore((s) => s.toggleTheme);
+  const cycleTheme = useUiStore((s) => s.cycleTheme);
+  const theme = useUiStore((s) => s.theme);
   const setActiveProject = useUiStore((s) => s.setActiveProjectId);
   const navigate = useNavigate();
   const projectsQuery = useProjectsQuery();
+  const { t } = useTranslation();
   const [query, setQuery] = useState('');
   const [cursor, setCursor] = useState(0);
 
@@ -53,37 +58,36 @@ export function CommandPalette() {
       setOpen(false);
       navigate(path);
     };
+    const navigateGroup = t('palette.group.navigate');
+    const actionsGroup = t('palette.group.actions');
     const navigation: PaletteEntry[] = [
-      { id: 'nav-dashboard', label: 'Dashboard', icon: LayoutDashboard, run: go('/'), group: 'Navigate' },
-      { id: 'nav-projects', label: 'Projects', icon: FolderGit2, run: go('/projects'), group: 'Navigate' },
-      { id: 'nav-explorer', label: 'Repository Explorer', icon: Search, run: go('/explorer'), group: 'Navigate' },
-      { id: 'nav-studio', label: 'Documentation Studio', icon: Wand2, run: go('/studio'), group: 'Navigate' },
-      { id: 'nav-skills', label: 'AI Skill Engine', icon: Sparkles, run: go('/skills'), group: 'Navigate' },
-      { id: 'nav-auditor', label: 'Documentation Auditor', icon: ShieldCheck, run: go('/auditor'), group: 'Navigate' },
-      { id: 'nav-providers', label: 'AI Providers', icon: Boxes, run: go('/providers'), group: 'Navigate' },
-      { id: 'nav-github', label: 'GitHub Integration', icon: Github, run: go('/github'), group: 'Navigate' },
-      { id: 'nav-history', label: 'Generation History', icon: FileClock, run: go('/history'), group: 'Navigate' },
-      { id: 'nav-templates', label: 'Templates', icon: LayoutTemplate, run: go('/templates'), group: 'Navigate' },
-      { id: 'nav-settings', label: 'Settings', icon: Settings, run: go('/settings'), group: 'Navigate' },
+      { id: 'nav-dashboard', label: t('nav.dashboard'), icon: LayoutDashboard, run: go('/'), group: navigateGroup },
+      { id: 'nav-projects', label: t('nav.projects'), icon: FolderGit2, run: go('/projects'), group: navigateGroup },
+      { id: 'nav-explorer', label: t('nav.explorer'), icon: Search, run: go('/explorer'), group: navigateGroup },
+      { id: 'nav-studio', label: t('nav.studio'), icon: Wand2, run: go('/studio'), group: navigateGroup },
+      { id: 'nav-auditor', label: t('nav.auditor'), icon: ShieldCheck, run: go('/auditor'), group: navigateGroup },
+      { id: 'nav-connections', label: t('nav.connections'), icon: Plug, run: go('/connections'), group: navigateGroup },
+      { id: 'nav-settings', label: t('nav.settings'), icon: Settings, run: go('/settings'), group: navigateGroup },
     ];
     const actions: PaletteEntry[] = [
       {
         id: 'action-theme',
-        label: 'Toggle light / dark theme',
-        icon: useUiStore.getState().theme === 'dark' ? Sun : Moon,
+        label: t('palette.action.cycleTheme'),
+        hint: t('palette.action.cycleThemeHint', { theme: t(THEME_LABEL_KEYS[theme]) }),
+        icon: Palette,
         run: () => {
-          toggleTheme();
+          cycleTheme();
           setOpen(false);
         },
-        group: 'Actions',
+        group: actionsGroup,
       },
       {
         id: 'action-import',
-        label: 'Import a project',
-        hint: 'ZIP, folder, files or GitHub',
+        label: t('palette.action.import'),
+        hint: t('palette.action.importHint'),
         icon: FolderGit2,
         run: go('/projects?import=1'),
-        group: 'Actions',
+        group: actionsGroup,
       },
     ];
     const projectEntries: PaletteEntry[] = (projectsQuery.data?.projects ?? []).slice(0, 12).map((project) => ({
@@ -91,7 +95,7 @@ export function CommandPalette() {
       label: project.name,
       hint: [project.primary_language, project.source_type].filter(Boolean).join(' · '),
       icon: FolderGit2,
-      group: 'Projects',
+      group: t('palette.group.projects'),
       run: () => {
         setActiveProject(project.id);
         setOpen(false);
@@ -99,7 +103,7 @@ export function CommandPalette() {
       },
     }));
     return [...navigation, ...actions, ...projectEntries];
-  }, [navigate, projectsQuery.data, setActiveProject, setOpen, toggleTheme]);
+  }, [navigate, projectsQuery.data, setActiveProject, setOpen, cycleTheme, theme, t]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -140,21 +144,21 @@ export function CommandPalette() {
         if (event.target === event.currentTarget) setOpen(false);
       }}
     >
-      <div className="w-full max-w-xl overflow-hidden rounded-xl border border-border bg-panel shadow-2xl animate-slide-in" role="dialog" aria-modal="true" aria-label="Command palette">
+      <div className="w-full max-w-xl overflow-hidden rounded-xl border border-border bg-panel shadow-2xl animate-slide-in" role="dialog" aria-modal="true" aria-label={t('palette.title')}>
         <div className="flex items-center gap-2.5 border-b border-border px-4 py-3">
           <Command className="h-4 w-4 text-primary" />
           <input
             autoFocus
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Search pages, actions and projects…"
-            aria-label="Search commands"
+            placeholder={t('palette.searchPlaceholder')}
+            aria-label={t('palette.searchCommands')}
             className="h-6 flex-1 bg-transparent text-[13px] outline-none placeholder:text-muted-foreground/70"
           />
           <Kbd>Esc</Kbd>
         </div>
         <div className="max-h-[52vh] overflow-y-auto py-2">
-          {filtered.length === 0 && <p className="px-4 py-6 text-center text-[12.5px] text-muted-foreground">No matches for “{query}”.</p>}
+          {filtered.length === 0 && <p className="px-4 py-6 text-center text-[12.5px] text-muted-foreground">{t('palette.noMatches', { query })}</p>}
           {filtered.map((entry, index) => {
             const showGroup = entry.group !== lastGroup;
             lastGroup = entry.group;
@@ -183,13 +187,13 @@ export function CommandPalette() {
         <div className="flex items-center gap-3 border-t border-border bg-muted/30 px-4 py-2 text-[11px] text-muted-foreground">
           <span className="inline-flex items-center gap-1">
             <Kbd>↑</Kbd>
-            <Kbd>↓</Kbd> navigate
+            <Kbd>↓</Kbd> {t('palette.footer.navigate')}
           </span>
           <span className="inline-flex items-center gap-1">
-            <Kbd>↵</Kbd> open
+            <Kbd>↵</Kbd> {t('palette.footer.open')}
           </span>
           <span className="ml-auto inline-flex items-center gap-1">
-            <Kbd>Ctrl</Kbd>+<Kbd>K</Kbd> anywhere
+            <Kbd>Ctrl</Kbd>+<Kbd>K</Kbd> {t('palette.footer.anywhere')}
           </span>
         </div>
       </div>

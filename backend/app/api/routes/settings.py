@@ -16,6 +16,7 @@ from app import __version__
 from app.core.config import get_settings
 from app.core.errors import ValidationError
 from app.database.session import get_db
+from app.documentation.languages import DOC_LANGUAGE_CODES, language_payload
 from app.documentation.sections import DOC_TYPES
 from app.documentation.templates import TEMPLATES, TEMPLATES_BY_ID
 from app.models import (
@@ -44,6 +45,7 @@ def read_settings(db: Session = Depends(get_db)) -> dict[str, Any]:
     store = get_credential_store()
     return {
         "preferences": get_app_settings(db),
+        "languages": language_payload(),
         "templates": [{"id": t["id"], "name": t["name"]} for t in TEMPLATES],
         "doc_types": [{"id": k, "label": v["label"]} for k, v in DOC_TYPES.items()],
         "limits": {
@@ -75,7 +77,7 @@ def read_settings(db: Session = Depends(get_db)) -> dict[str, Any]:
     }
 
 
-@router.patch("", summary="Update preferences (exclusions, AI evidence limits, default template)")
+@router.patch("", summary="Update preferences (exclusions, AI evidence limits, default template, default document language)")
 def patch_settings(payload: SettingsUpdateRequest, db: Session = Depends(get_db)) -> dict[str, Any]:
     patch: dict[str, Any] = {}
     if payload.excluded_paths is not None:
@@ -98,6 +100,10 @@ def patch_settings(payload: SettingsUpdateRequest, db: Session = Depends(get_db)
         if payload.default_template not in TEMPLATES_BY_ID:
             raise ValidationError("Unknown template.")
         patch["default_template"] = payload.default_template
+    if payload.default_doc_language is not None:
+        if payload.default_doc_language not in DOC_LANGUAGE_CODES:
+            raise ValidationError("Unknown document language.")
+        patch["default_doc_language"] = payload.default_doc_language
     prefs = update_app_settings(db, patch)
     return {"preferences": prefs}
 

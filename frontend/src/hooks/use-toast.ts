@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react';
-import { useUiStore } from '@/stores/ui';
+import { applyLanguage, applyTheme, useUiStore } from '@/stores/ui';
 
-/** Keeps the <html> theme classes in sync with the persisted theme. */
+/** Keeps the <html> theme classes, color scheme and lang attribute in sync with persisted preferences. */
 export function useThemeSync() {
   const theme = useUiStore((s) => s.theme);
+  const language = useUiStore((s) => s.language);
   useEffect(() => {
-    const root = document.documentElement;
-    root.classList.toggle('light', theme === 'light');
-    root.classList.toggle('dark', theme === 'dark');
-    root.style.colorScheme = theme;
+    applyTheme(theme);
   }, [theme]);
+  useEffect(() => {
+    applyLanguage(language);
+  }, [language]);
 }
 
 /** Global keyboard shortcuts: Ctrl/Cmd+K (command palette) and Ctrl/Cmd+B (sidebar). */

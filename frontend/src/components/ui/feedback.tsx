@@ -2,17 +2,19 @@ import * as React from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, Loader2, XCircle, type LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { useUiStore, type ToastVariant } from '@/stores/ui';
+import { useTranslation } from '@/i18n';
 import { Button } from './button';
 
 export function Spinner({ className }: { className?: string }) {
   return <Loader2 className={cn('h-4 w-4 animate-spin text-muted-foreground', className)} aria-hidden />;
 }
 
-export function LoadingBlock({ label = 'Loading…', className }: { label?: string; className?: string }) {
+export function LoadingBlock({ label, className }: { label?: string; className?: string }) {
+  const { t } = useTranslation();
   return (
     <div className={cn('flex items-center justify-center gap-2 py-10 text-[12.5px] text-muted-foreground', className)} role="status">
       <Spinner />
-      {label}
+      {label ?? t('common.loading')}
     </div>
   );
 }
@@ -45,16 +47,17 @@ export function EmptyState({
 }
 
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
+  const { t } = useTranslation();
   return (
     <div className="flex items-start gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-4 py-3 text-[12.5px]" role="alert">
       <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
       <div className="min-w-0 flex-1">
-        <p className="font-medium text-destructive">Something went wrong</p>
+        <p className="font-medium text-destructive">{t('common.somethingWentWrong')}</p>
         <p className="mt-0.5 break-words text-foreground/90">{message}</p>
       </div>
       {onRetry && (
         <Button variant="outline" size="sm" onClick={onRetry}>
-          Retry
+          {t('common.retry')}
         </Button>
       )}
     </div>
@@ -107,8 +110,9 @@ export function ScoreRing({ score, size = 84, label }: { score: number; size?: n
   const clamped = Math.max(0, Math.min(100, score));
   const offset = circumference * (1 - clamped / 100);
   const stroke = clamped >= 85 ? 'hsl(var(--success))' : clamped >= 65 ? 'hsl(var(--warning))' : 'hsl(var(--destructive))';
+  const { t } = useTranslation();
   return (
-    <div className="relative inline-flex items-center justify-center" style={{ width: size, height: size }} role="img" aria-label={`Quality score ${clamped} out of 100`}>
+    <div className="relative inline-flex items-center justify-center" style={{ width: size, height: size }} role="img" aria-label={t('common.qualityScore', { score: clamped })}>
       <svg width={size} height={size} className="-rotate-90">
         <circle cx={size / 2} cy={size / 2} r={radius} fill="none" stroke="hsl(var(--muted))" strokeWidth={7} />
         <circle
@@ -151,6 +155,7 @@ const toastStyles: Record<ToastVariant, { border: string; Icon: LucideIcon; icon
 export function Toaster() {
   const toasts = useUiStore((s) => s.toasts);
   const dismiss = useUiStore((s) => s.dismissToast);
+  const { t } = useTranslation();
   if (!toasts.length) return null;
   return (
     <div className="pointer-events-none fixed bottom-4 right-4 z-[70] flex w-[min(380px,92vw)] flex-col gap-2" aria-live="polite">
@@ -171,7 +176,7 @@ export function Toaster() {
               type="button"
               className="text-muted-foreground hover:text-foreground"
               onClick={() => dismiss(toast.id)}
-              aria-label="Dismiss notification"
+              aria-label={t('common.dismissNotification')}
             >
               ×
             </button>

@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { X } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { useTranslation } from '@/i18n';
 import { Button } from './button';
 
 export interface DialogProps {
@@ -26,6 +27,7 @@ const sizeClass: Record<NonNullable<DialogProps['size']>, string> = {
 export function Dialog({ open, onOpenChange, title, description, children, footer, size = 'md', dismissible = true }: DialogProps) {
   const titleId = React.useId();
   const panelRef = React.useRef<HTMLDivElement>(null);
+  const { t } = useTranslation();
 
   React.useEffect(() => {
     if (!open) return;
@@ -70,7 +72,7 @@ export function Dialog({ open, onOpenChange, title, description, children, foote
             </h2>
             {description && <p className="mt-0.5 text-[12px] text-muted-foreground">{description}</p>}
           </div>
-          <Button variant="ghost" size="icon-sm" onClick={() => onOpenChange(false)} aria-label="Close dialog" disabled={!dismissible}>
+          <Button variant="ghost" size="icon-sm" onClick={() => onOpenChange(false)} aria-label={t('common.closeDialog')} disabled={!dismissible}>
             <X />
           </Button>
         </div>
@@ -86,7 +88,7 @@ export function ConfirmDialog({
   onOpenChange,
   title,
   description,
-  confirmLabel = 'Confirm',
+  confirmLabel,
   destructive = false,
   loading = false,
   onConfirm,
@@ -102,6 +104,7 @@ export function ConfirmDialog({
   onConfirm: () => void;
   children?: React.ReactNode;
 }) {
+  const { t } = useTranslation();
   return (
     <Dialog
       open={open}
@@ -113,10 +116,10 @@ export function ConfirmDialog({
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={loading}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button variant={destructive ? 'destructive' : 'default'} onClick={onConfirm} loading={loading}>
-            {confirmLabel}
+            {confirmLabel ?? t('common.confirm')}
           </Button>
         </>
       }

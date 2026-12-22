@@ -5,15 +5,21 @@ be read alongside the README's *Testing* and *Known limitations* sections.
 
 ## Verified in the build environment
 
-- Backend unit/integration suite: **173 tests passed** (fake providers over ASGI, `httpx.MockTransport` for provider
-  and GitHub HTTP, fake AI adapter for the generation pipeline).
-- Backend static checks: `ruff check app tests` clean; `mypy app --ignore-missing-imports` clean (62 files).
-- Frontend checks: `tsc -b` clean; ESLint clean; **32 Vitest tests in 7 files passed**; Vite production build
-  succeeded.
+- Backend unit/integration suite: **183 tests passed** (fake providers over ASGI, `httpx.MockTransport` for provider
+  and GitHub HTTP, fake AI adapter for the generation pipeline), including document-language planning, settings,
+  preview, generation, improve and section-regeneration tests.
+- Backend static checks: `ruff check app tests` clean; `mypy app --ignore-missing-imports` clean (63 files).
+- Frontend checks: `tsc -b` clean; ESLint clean; Vitest suite passed (**9 files, 52 tests**, including i18n key-parity
+  and placeholder-parity tests, language switching and theme-mapping tests); Vite production build succeeded.
+- UI translation coverage: all 9 interface languages (English + 8 translations) provide the same 907 keys with
+  identical placeholders. The 8 non-English dictionaries were machine-translated and then given hand-written
+  overrides for navigation, buttons, themes and verification statuses; they have **not** been proofread by native
+  speakers, so wording may be improved in later releases.
 - Live smoke test (`scripts/smoke_test.py`) against the running backend serving the production build: **18/18 checks**.
 - Browser E2E (Playwright, Chromium): **1 end-to-end test passed** covering dashboard, ZIP import, auto-analysis,
-  re-analysis, Explorer + locally bundled Monaco, Studio skill plan and missing-provider error, Auditor, empty History,
-  Providers, Templates preview, Settings persistence, theme toggle and command palette.
+  re-analysis, Explorer + locally bundled Monaco, Studio skill plan and missing-provider error, Auditor, Studio History
+  tab, Connections → AI Providers, Studio Templates preview, Settings persistence and theme switching, and command
+  palette navigation.
 
 ## Not verified live
 
@@ -21,6 +27,7 @@ be read alongside the README's *Testing* and *Known limitations* sections.
 | --- | --- | --- |
 | AI providers (OpenRouter, DeepSeek, OpenAI, Gemini, Anthropic) | Adapter request/response shapes, SSE parsing, model discovery, error mapping with mocked HTTP; generation pipeline with a fake adapter; UI streaming via mocked SSE | Real API calls with real keys, provider-specific rate limits/errors, actual model responses |
 | Full AI generation in a browser | Frontend Studio test drives preview → confirm → SSE → result; backend tests exercise the same endpoints | A browser run against a real provider |
+| Generated-document languages | Plan/preview/generation requests and prompts carry the requested language; existing documents keep their language on improve/regenerate-section | Output quality of real models in the 8 non-English languages |
 | GitHub PAT / repositories / branches | Connection and repository listing with mocked GitHub HTTP | A real token and account |
 | GitHub device flow | Start/poll state machine with mocked OAuth responses; disabled-state guidance | Real OAuth App browser authorisation (requires user's own client ID) |
 | GitHub push preview & push | Preview diff rules, `confirm`/`expected_remote_sha` requirements, commit payload with mocked HTTP | A real commit pushed to GitHub |
@@ -36,6 +43,8 @@ be read alongside the README's *Testing* and *Known limitations* sections.
   reference on projects without an API) is handled but still heuristic.
 - **Secret detection** and **prompt-injection flagging** use pattern rules; they may miss novel formats or flag benign
   text. Redaction happens before transmission, but treat the evidence preview as the source of truth for what is sent.
+- **Language handling** applies to generated prose. Verification and audit heuristics are language-agnostic, and the
+  quality of non-English documents depends on the selected model's language ability.
 
 ## Product scope limits
 
@@ -49,6 +58,8 @@ be read alongside the README's *Testing* and *Known limitations* sections.
 - GitHub device flow is opt-in via your own `READSAGE_GITHUB_CLIENT_ID`; polling is manual.
 - Generated documents live in the app's data directory; writing to the imported snapshot's `generated/` folder is an
   explicit per-document action. Pushing to GitHub is never automatic.
+- Interface translations are static dictionaries shipped with the frontend (`frontend/src/i18n/locales/`); missing
+  keys fall back to English. There is no runtime translation service.
 
 ## Environment notes from this build
 
@@ -59,4 +70,3 @@ be read alongside the README's *Testing* and *Known limitations* sections.
   locally bundled editor.
 - `pytest` reports one Starlette deprecation warning about `httpx` in FastAPI's `TestClient`; it comes from the
   dependency, not application code.
-- No git repository was initialized in the delivery workspace.

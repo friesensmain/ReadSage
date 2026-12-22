@@ -3,6 +3,58 @@
 All notable changes to ReadSage are documented here. The format follows Keep a Changelog, and versions use semantic
 versioning.
 
+## [0.1.1] — 2026-12-22
+
+Documentation quality, internationalization and interface refinements. No new generation features were added.
+
+### Added
+
+- **9 interface languages** — English, Türkçe, Deutsch, Français, Español, Português, Italiano, Polski and Nederlands.
+  The interface follows the browser language on first visit (falling back to English) and can be switched at any time
+  in **Settings → Appearance & language**. Menus, forms, toasts, empty states and error messages are translated.
+  Each locale provides the same 907 keys with identical placeholders (enforced by Vitest). The 8 non-English
+  dictionaries were produced with machine translation and hand-written overrides for navigation, buttons, themes and
+  verification statuses; native-speaker review is welcome.
+- **Generated-document language** — the AI can write documentation in any of the 9 languages. Choose a default in
+  Settings or override it for a run in the Studio. `language` is accepted by the skill plan, transmission preview,
+  generate, improve and regenerate-section endpoints; `default_doc_language` is stored in settings; `GET /api/languages`
+  lists supported languages. Skill plans, previews, generation results and saved documents report the language used.
+  Improving or regenerating a section of an existing document keeps that document's language unless overridden.
+- **4 color themes** in Settings → Appearance: **Navy** (default), **Black**, **White** and **Dark red**. Changes apply
+  immediately and persist per browser. Earlier `dark`/`light` preferences migrate to Navy/White.
+- **Connections** page combining AI Providers and GitHub as tabs; **Studio** now hosts Generate, History, Skills and
+  Templates as tabs.
+
+### Changed
+
+- **Simpler navigation** — the sidebar has six destinations: Dashboard, Projects, Studio, Auditor, Connections and
+  Settings. Explorer opens from the project workspace; legacy URLs (`/providers`, `/github`, `/history`, `/skills`,
+  `/templates`) redirect to their new tab.
+- The header theme toggle was removed; theme and interface language are chosen in Settings. The command palette can
+  still cycle themes.
+- **All 10 specialist skill profiles** were rewritten with clearer checklists, quality bars and explicit output
+  requirements.
+- **All 12 README templates** were refined with stronger section guidance and template-specific instructions.
+- README and `docs/LIMITATIONS.md` refreshed: corrected CI badge, documented API overview, configuration, launchers,
+  the 6-item navigation, themes and languages.
+
+### Fixed
+
+- Monaco editor theme selection now follows the active color theme (the old `light`/`dark` check no longer matched
+  after the theme rework).
+- Studio header actions are hidden on non-generate tabs so Save/Generate no longer appear without a project workspace.
+- `PATCH /api/settings` OpenAPI summary now mentions the default document language.
+
+### Tests
+
+- Backend: **183 pytest tests passed**; `ruff check app tests` clean; `mypy app --ignore-missing-imports` clean (63
+  source files).
+- Frontend: `tsc -b` clean; ESLint clean; **Vitest 9 files, 52 tests passed**; production build succeeded.
+- Browser E2E (Playwright, Chromium): **1 test passed** covering the updated 6-item navigation, Studio tabs,
+  Connections page, Settings theme switching and command palette.
+- Live smoke test against the built frontend + backend: **18/18 checks passed**; `GET /api/languages` covered by the
+  backend suite.
+
 ## [0.1.0] — 2026-12-19
 
 First complete local-first release.

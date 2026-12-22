@@ -121,7 +121,10 @@ prompt-injection-like lines are removed before any provider request.
 ### Settings, backup, restore, reset
 
 - Preferences are validated server-side (relative exclusion patterns, no traversal, length limits; positive numeric
-  limits; known template id).
+  limits; known template id; known document language code).
+- Generated-document language: `language` may be supplied on plan, preview, generate, improve and regenerate-section
+  requests; when omitted, new documents use `default_doc_language` from settings and edits to an existing document keep
+  the language recorded on that document. `GET /api/languages` lists the 9 supported codes.
 - Backup is a JSON export of projects, documents/versions, generations and audits — never API keys or GitHub tokens.
 - Restore loads records for projects that still exist and reports `projects_missing` / `skipped` counts.
 - Reset requires `{"confirm": "DELETE"}` and removes projects, snapshots, documents, history, audits, settings and
@@ -132,23 +135,38 @@ prompt-injection-like lines are removed before any provider request.
 | Area | Files |
 | --- | --- |
 | App bootstrap | `src/main.tsx`, `src/app/Root.tsx`, `src/app/router.tsx`, `src/app/query.ts` |
-| Layout | `src/components/layout/AppShell.tsx` (sidebar nav, health indicator, theme toggle), `CommandPalette.tsx` |
+| Layout | `src/components/layout/AppShell.tsx` (six-item sidebar nav, health indicator, local-only status bar), `CommandPalette.tsx` |
 | UI primitives | `src/components/ui/*` (button, badge, card, dialog/confirm, input/select/textarea/switch, tabs, feedback/toaster) |
 | Shared components | `MarkdownPreview` (react-markdown + remark-gfm + rehype-sanitize), `CodeEditor` (Monaco), `DiffView`, `StatusBadge`, `ProjectPicker`, `StatCard` |
-| State | TanStack Query for server state (keys in `src/app/query.ts`), Zustand store for theme/sidebar/palette/active project/toasts |
+| State | TanStack Query for server state (keys in `src/app/query.ts`), Zustand store for theme/language/sidebar/palette/active project/toasts (browser preferences in `localStorage`) |
+| i18n | `src/i18n/` — `languages.ts` (9 languages, browser detection), `translate.ts` (dictionaries, interpolation, English fallback), `index.ts` (`useTranslation`, imperative `t`), `locales/fragments/*.json` (English source strings) and `locales/<code>.json` (other 8 languages) |
 | API client | `src/lib/api.ts` — typed fetch wrapper, `ApiError` envelope parsing, manual SSE parser for POST streams |
 | Monaco | `src/lib/monaco-setup.ts` imports `monaco-editor` locally, configures `@monaco-editor/react`'s loader and Vite `?worker` modules |
-| Pages | Dashboard, Projects (import dialog), Project detail, Repository Explorer, Documentation Studio, AI Skill Engine, Documentation Auditor, AI Providers, GitHub Integration, Generation History, Templates, Settings, Not Found |
+| Pages | Dashboard, Projects (import dialog), Project detail, Repository Explorer, Documentation Studio (Generate / History / Skills / Templates tabs), Documentation Auditor, Connections (AI Providers / GitHub tabs), Settings, Not Found |
 
 Each page owns its layout via `PageHeader`; pages that act on a repository share the globally active project
-(`ProjectPicker` backed by Zustand) so selections persist across Explorer/Studio/Auditor/Skills.
+(`ProjectPicker` backed by Zustand) so selections persist across Explorer/Studio/Auditor/Skills. Legacy routes
+(`/history`, `/skills`, `/templates`, `/providers`, `/github`) redirect to the matching tab.
+
+### Themes and interface languages
+
+- Themes are applied as `theme-navy` (default), `theme-black`, `theme-white` or `theme-darkred` on `<html>`; CSS
+  variables live in `src/index.css`. `theme-white` is the only light theme and is the only one that sets
+  `color-scheme: light`. Legacy `dark`/`light` preferences migrate to `navy`/`white`.
+- Interface language is stored in `localStorage` (`readsage.language`); on first visit the browser language is used when
+  supported, otherwise English. `<html lang>` follows the selection. English is the typed source dictionary
+  (`TranslationKey`); every other locale is checked for key and placeholder parity by `src/i18n/i18n.test.ts` and falls
+  back to English at runtime if a key is missing.
+- The document language selector in the Studio and the default document language in Settings use the same 9 codes as
+  the backend (`backend/app/documentation/languages.py`); the interface language and document language are independent.
 
 ### Key UI flows
 
-- **Studio generation:** *Generate* → `POST generate/preview` → confirmation dialog (provider, model, notice, files,
-  redaction counts, excluded paths, stages) → checkbox → `streamGeneration()` → stage progress and streaming text →
-  `result` event populates editor/baseline/verification/plan and invalidates queries; `error` events and HTTP errors
-  show toasts and inline errors.
+- **Studio generation:** pick the document language (defaults to the saved preference) → *Generate* →
+  `POST generate/preview` → confirmation dialog (provider, model, document language, notice, files, redaction counts,
+  excluded paths, stages) → checkbox → `streamGeneration()` → stage progress and streaming text → `result` event
+  populates editor/baseline/verification/plan and invalidates queries; `error` events and HTTP errors show toasts and
+  inline errors.
 - **Sections:** content is split into a header and H2 sections by `src/lib/markdown.ts` (fence-aware), reordered
   without dropping unknown sections, removed, or regenerated through the backend and merged.
 - **Markdown safety:** all rendered Markdown passes through `rehype-sanitize` with a GitHub-based schema extended only

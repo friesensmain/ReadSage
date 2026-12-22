@@ -19,8 +19,9 @@ the plan in stages. Planning is local and makes no AI call; only the confirmed e
 | Architecture Analyst | Describe structure, entry points, frameworks and runtime layout | Entry points, frameworks, Docker/compose, source layout |
 | Documentation Quality Reviewer | Review drafts for unsupported claims, missing sections and clarity | Review stage of generation |
 
-Each profile in `backend/app/skills/profiles.py` declares its mission, what it cares about, what it avoids and its
-output focus. The planner adds repository-specific reasons and instructions derived from evidence.
+Each profile in `backend/app/skills/profiles.py` declares its mission, what it cares about, what it avoids, its
+output focus, a concrete checklist and a quality bar. The planner adds repository-specific reasons and instructions
+derived from evidence.
 
 ## Selection
 
@@ -29,6 +30,10 @@ output focus. The planner adds repository-specific reasons and instructions deri
 - the active repository analysis (languages, frameworks, manifests, scripts, Docker, CI, tests, env vars, routes,
   docs, licence, secret and injection findings),
 - the requested document type and template,
+- the output language: an explicit `language` code from the request, otherwise the saved `default_doc_language` for new
+  documents (or the existing document's language when improving / regenerating a section); the plan carries
+  `language`, `language_name` and `language_native_name`, and stage instructions tell the model to write in that
+  language while keeping code, commands, paths and identifiers unchanged,
 - the optional user task (`generate_document`, `improve_document`, `regenerate_section`, etc.),
 - user exclusions and configured provider/model.
 
@@ -42,6 +47,9 @@ Example plan shape:
   "doc_type": "readme",
   "template_name": "Professional Open Source",
   "task": "generate_document",
+  "language": "en",
+  "language_name": "English",
+  "language_native_name": "English",
   "execution_model": {
     "type": "sequential_pipeline",
     "stage_count": 3,
@@ -95,6 +103,7 @@ progress, durations and token usage exactly as recorded.
 Before generation, `POST /api/projects/{id}/generate/preview` returns:
 
 - resolved provider and model,
+- the resolved document language (`language`, `language_name`),
 - a notice explaining that listed evidence will be sent to that provider,
 - per-file entries with characters, truncation flag, redaction count, injection lines removed and secret findings
   flag,

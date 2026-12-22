@@ -26,6 +26,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { ScoreBadge } from '@/components/shared/StatusBadge';
 import { formatBytes, formatNumber, sourceTypeLabel, timeAgo } from '@/lib/utils';
+import { useTranslation } from '@/i18n';
 import type { ProjectDetail, ProjectSummary } from '@/types';
 
 type ImportTab = 'zip' | 'folder' | 'files' | 'github';
@@ -46,6 +47,7 @@ export function ProjectsPage() {
   const [pendingDelete, setPendingDelete] = useState<ProjectSummary | null>(null);
   const setActiveProject = useUiStore((s) => s.setActiveProjectId);
   const queryClient = useQueryClient();
+  const { t } = useTranslation();
 
   useEffect(() => {
     if (params.get('import') === '1') {
@@ -65,24 +67,24 @@ export function ProjectsPage() {
   const deleteMutation = useMutation({
     mutationFn: (id: string) => api.deleteProject(id),
     onSuccess: (_data, id) => {
-      toast({ title: 'Project deleted', description: 'The imported snapshot and its local documents were removed.', variant: 'success' });
+      toast({ title: t('projects.toast.deletedTitle'), description: t('projects.toast.deletedDescription'), variant: 'success' });
       if (useUiStore.getState().activeProjectId === id) setActiveProject(null);
       void queryClient.invalidateQueries({ queryKey: queryKeys.projects });
       void queryClient.invalidateQueries({ queryKey: queryKeys.stats });
       setPendingDelete(null);
     },
-    onError: (error) => toastError(error, 'Could not delete project'),
+    onError: (error) => toastError(error, t('projects.toast.deleteFailed')),
   });
 
   return (
     <div className="pb-10">
       <PageHeader
         icon={FolderGit2}
-        title="Projects"
-        description="Each imported repository is stored as an isolated snapshot. ReadSage never executes repository code."
+        title={t('nav.projects')}
+        description={t('projects.description')}
         actions={
           <Button size="sm" onClick={() => setImportOpen(true)}>
-            <Plus /> Import project
+            <Plus /> {t('projects.importProject')}
           </Button>
         }
       />
@@ -90,24 +92,26 @@ export function ProjectsPage() {
         <div className="flex flex-wrap items-center gap-3">
           <div className="relative w-full max-w-sm">
             <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search projects, languages, URLs…" className="pl-8" />
+            <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('projects.searchPlaceholder')} className="pl-8" />
           </div>
           <span className="text-[11.5px] text-muted-foreground">
-            {projects.data ? `${formatNumber(filtered.length)} of ${formatNumber(projects.data.projects.length)} projects` : ''}
+            {projects.data
+              ? t('projects.count', { shown: formatNumber(filtered.length), total: formatNumber(projects.data.projects.length) })
+              : ''}
           </span>
         </div>
 
-        {projects.isLoading && <LoadingBlock label="Loading projects…" />}
+        {projects.isLoading && <LoadingBlock label={t('common.loadingProjects')} />}
         {projects.isError && <ErrorState message={(projects.error as Error).message} onRetry={() => void projects.refetch()} />}
 
         {projects.data && projects.data.projects.length === 0 && (
           <EmptyState
             icon={FolderGit2}
-            title="No repositories imported"
-            description="Import a ZIP archive, a local folder, individual text files, or clone a public GitHub repository snapshot. Binary files and .env secrets are excluded."
+            title={t('projects.empty.title')}
+            description={t('projects.empty.description')}
             action={
               <Button onClick={() => setImportOpen(true)}>
-                <Plus /> Import a project
+                <Plus /> {t('common.importProject')}
               </Button>
             }
           />
@@ -119,14 +123,14 @@ export function ProjectsPage() {
               <table className="w-full min-w-[860px] border-collapse text-[12px]">
                 <thead>
                   <tr className="border-b border-border bg-muted/40 text-left text-[10.5px] uppercase tracking-wide text-muted-foreground">
-                    <th className="px-4 py-2 font-medium">Project</th>
-                    <th className="px-3 py-2 font-medium">Source</th>
-                    <th className="px-3 py-2 font-medium">Language</th>
-                    <th className="px-3 py-2 text-right font-medium">Files</th>
-                    <th className="px-3 py-2 text-right font-medium">Docs</th>
-                    <th className="px-3 py-2 text-right font-medium">Audit</th>
-                    <th className="px-3 py-2 font-medium">Updated</th>
-                    <th className="px-3 py-2 text-right font-medium">Actions</th>
+                    <th className="px-4 py-2 font-medium">{t('projects.table.project')}</th>
+                    <th className="px-3 py-2 font-medium">{t('projects.table.source')}</th>
+                    <th className="px-3 py-2 font-medium">{t('projects.table.language')}</th>
+                    <th className="px-3 py-2 text-right font-medium">{t('projects.table.files')}</th>
+                    <th className="px-3 py-2 text-right font-medium">{t('projects.table.docs')}</th>
+                    <th className="px-3 py-2 text-right font-medium">{t('projects.table.audit')}</th>
+                    <th className="px-3 py-2 font-medium">{t('projects.table.updated')}</th>
+                    <th className="px-3 py-2 text-right font-medium">{t('projects.table.actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -143,7 +147,7 @@ export function ProjectsPage() {
                         >
                           <span className="block truncate font-medium text-foreground group-hover:text-primary">{project.name}</span>
                           <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
-                            {project.description || project.analysis_summary || 'No description detected'}
+                            {project.description || project.analysis_summary || t('projects.noDescription')}
                           </span>
                         </button>
                       </td>
@@ -167,7 +171,7 @@ export function ProjectsPage() {
                           <Button
                             variant="ghost"
                             size="icon-sm"
-                            title="Open project"
+                            title={t('projects.openProject')}
                             onClick={() => {
                               setActiveProject(project.id);
                               navigate(`/projects/${project.id}`);
@@ -175,7 +179,7 @@ export function ProjectsPage() {
                           >
                             <ArrowRight />
                           </Button>
-                          <Button variant="ghost" size="icon-sm" title="Delete project" onClick={() => setPendingDelete(project)}>
+                          <Button variant="ghost" size="icon-sm" title={t('projects.deleteProject')} onClick={() => setPendingDelete(project)}>
                             <Trash2 className="text-destructive" />
                           </Button>
                         </div>
@@ -194,9 +198,9 @@ export function ProjectsPage() {
       <ConfirmDialog
         open={Boolean(pendingDelete)}
         onOpenChange={(open) => !open && setPendingDelete(null)}
-        title={`Delete “${pendingDelete?.name ?? ''}”?`}
-        description="This removes the imported snapshot, saved documents, audits and generation history for this project. The original files on disk are not touched."
-        confirmLabel="Delete project"
+        title={t('projects.delete.title', { name: pendingDelete?.name ?? '' })}
+        description={t('projects.delete.description')}
+        confirmLabel={t('projects.deleteProject')}
         destructive
         loading={deleteMutation.isPending}
         onConfirm={() => pendingDelete && deleteMutation.mutate(pendingDelete.id)}
@@ -217,6 +221,7 @@ function ImportProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const setActiveProject = useUiStore((s) => s.setActiveProjectId);
+  const { t } = useTranslation();
 
   useEffect(() => {
     if (!open) return;
@@ -231,26 +236,30 @@ function ImportProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChan
   const mutation = useMutation({
     mutationFn: async (): Promise<ProjectDetail> => {
       if (tab === 'zip') {
-        if (!zipFile) throw new ApiError('Choose a .zip archive to import.', 'validation_error', 400);
+        if (!zipFile) throw new ApiError(t('projects.importDialog.errors.chooseZip'), 'validation_error', 400);
         return (await api.importZip(zipFile, name.trim() || undefined)).project;
       }
       if (tab === 'folder') {
-        if (!folderFiles.length) throw new ApiError('Choose a folder to import.', 'validation_error', 400);
+        if (!folderFiles.length) throw new ApiError(t('projects.importDialog.errors.chooseFolder'), 'validation_error', 400);
         const uploads = folderFiles.map((file) => ({ file, path: file.webkitRelativePath || file.name }));
         return (await api.importUploads(uploads, 'folder', name.trim() || undefined)).project;
       }
       if (tab === 'files') {
-        if (!looseFiles.length) throw new ApiError('Choose one or more files to import.', 'validation_error', 400);
+        if (!looseFiles.length) throw new ApiError(t('projects.importDialog.errors.chooseFiles'), 'validation_error', 400);
         const uploads = looseFiles.map((file) => ({ file, path: file.name }));
         return (await api.importUploads(uploads, 'files', name.trim() || undefined)).project;
       }
-      if (!githubUrl.trim()) throw new ApiError('Enter a GitHub repository URL.', 'validation_error', 400);
+      if (!githubUrl.trim()) throw new ApiError(t('projects.importDialog.errors.enterGithubUrl'), 'validation_error', 400);
       return (await api.importGithub(githubUrl.trim(), branch.trim() || undefined)).project;
     },
     onSuccess: (project) => {
       toast({
-        title: 'Project imported',
-        description: `${project.name}: ${formatNumber(project.file_count)} files indexed (${formatBytes(project.analysis?.repo.total_bytes ?? 0)} snapshot).`,
+        title: t('projects.toast.importedTitle'),
+        description: t('projects.toast.importedDescription', {
+          name: project.name,
+          files: formatNumber(project.file_count),
+          size: formatBytes(project.analysis?.repo.total_bytes ?? 0),
+        }),
         variant: 'success',
       });
       setActiveProject(project.id);
@@ -259,7 +268,7 @@ function ImportProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChan
       onOpenChange(false);
       navigate(`/projects/${project.id}`);
     },
-    onError: (error) => toastError(error, 'Import failed'),
+    onError: (error) => toastError(error, t('projects.importFailed')),
   });
 
   const fileCount = tab === 'zip' ? (zipFile ? 1 : 0) : tab === 'folder' ? folderFiles.length : tab === 'files' ? looseFiles.length : githubUrl ? 1 : 0;
@@ -268,17 +277,17 @@ function ImportProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChan
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Import a repository"
-      description="Snapshots are copied into ReadSage's local data directory. Nothing is uploaded except repository evidence you later confirm for AI generation."
+      title={t('projects.importDialog.title')}
+      description={t('projects.importDialog.description')}
       size="lg"
       dismissible={!mutation.isPending}
       footer={
         <>
           <Button variant="ghost" onClick={() => onOpenChange(false)} disabled={mutation.isPending}>
-            Cancel
+            {t('common.cancel')}
           </Button>
           <Button onClick={() => mutation.mutate()} loading={mutation.isPending} disabled={fileCount === 0}>
-            <UploadCloud /> {mutation.isPending ? 'Importing…' : 'Import project'}
+            <UploadCloud /> {mutation.isPending ? t('projects.importing') : t('projects.importProject')}
           </Button>
         </>
       }
@@ -286,17 +295,23 @@ function ImportProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChan
       <div className="space-y-4">
         <div className="grid gap-2 sm:grid-cols-[1fr_240px]">
           <div className="space-y-1.5">
-            <Label htmlFor="import-name">Project name (optional)</Label>
-            <Input id="import-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Defaults to the archive / repository name" />
+            <Label htmlFor="import-name">{t('projects.importDialog.nameLabel')}</Label>
+            <Input id="import-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('projects.importDialog.namePlaceholder')} />
           </div>
           <div className="space-y-1.5">
-            <Label>Import source</Label>
+            <Label>{t('projects.importDialog.sourceLabel')}</Label>
             <div className="flex h-8 items-center gap-1.5 rounded-md border border-border bg-muted/40 px-2.5 text-[12px] text-muted-foreground">
               {tab === 'zip' && <FileArchive className="h-3.5 w-3.5" />}
               {tab === 'folder' && <FolderOpen className="h-3.5 w-3.5" />}
               {tab === 'files' && <FileText className="h-3.5 w-3.5" />}
               {tab === 'github' && <Github className="h-3.5 w-3.5" />}
-              {tab === 'zip' ? 'ZIP archive' : tab === 'folder' ? 'Local folder' : tab === 'files' ? 'Selected files' : 'GitHub repository'}
+              {tab === 'zip'
+                ? t('source.zip')
+                : tab === 'folder'
+                  ? t('source.folder')
+                  : tab === 'files'
+                    ? t('projects.importDialog.source.selectedFiles')
+                    : t('projects.importDialog.source.githubRepo')}
             </div>
           </div>
         </div>
@@ -304,16 +319,16 @@ function ImportProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChan
         <Tabs value={tab} onValueChange={(v) => setTab(v as ImportTab)}>
           <TabsList>
             <TabsTrigger value="zip">
-              <FileArchive className="h-3.5 w-3.5" /> ZIP
+              <FileArchive className="h-3.5 w-3.5" /> {t('projects.importDialog.tab.zip')}
             </TabsTrigger>
             <TabsTrigger value="folder">
-              <FolderOpen className="h-3.5 w-3.5" /> Folder
+              <FolderOpen className="h-3.5 w-3.5" /> {t('projects.importDialog.tab.folder')}
             </TabsTrigger>
             <TabsTrigger value="files">
-              <FileText className="h-3.5 w-3.5" /> Files
+              <FileText className="h-3.5 w-3.5" /> {t('projects.importDialog.tab.files')}
             </TabsTrigger>
             <TabsTrigger value="github">
-              <Github className="h-3.5 w-3.5" /> GitHub
+              <Github className="h-3.5 w-3.5" /> {t('projects.importDialog.tab.github')}
             </TabsTrigger>
           </TabsList>
 
@@ -328,9 +343,9 @@ function ImportProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChan
               }}
             >
               <UploadCloud className="h-7 w-7 text-muted-foreground" />
-              <span className="text-[12.5px] font-medium">{zipFile ? zipFile.name : 'Choose a ZIP archive or drop it here'}</span>
+              <span className="text-[12.5px] font-medium">{zipFile ? zipFile.name : t('projects.importDialog.zip.choose')}</span>
               <span className="text-[11px] text-muted-foreground">
-                {zipFile ? formatBytes(zipFile.size) : 'Path traversal, absolute paths and oversized archives are rejected.'}
+                {zipFile ? formatBytes(zipFile.size) : t('projects.importDialog.zip.hint')}
               </span>
               <input
                 type="file"
@@ -344,8 +359,10 @@ function ImportProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChan
           <TabsContent value="folder" className="mt-3 space-y-2">
             <div className="rounded-lg border border-dashed border-border bg-muted/20 px-4 py-6 text-center">
               <FolderOpen className="mx-auto h-7 w-7 text-muted-foreground" />
-              <p className="mt-2 text-[12.5px] font-medium">{folderFiles.length ? `${formatNumber(folderFiles.length)} files selected` : 'Choose a local folder'}</p>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">The folder name is stripped from stored paths. Excluded and binary files are skipped.</p>
+              <p className="mt-2 text-[12.5px] font-medium">
+                {folderFiles.length ? t('projects.importDialog.filesSelected', { count: formatNumber(folderFiles.length) }) : t('projects.importDialog.folder.choose')}
+              </p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">{t('projects.importDialog.folder.hint')}</p>
               <input
                 ref={(element) => {
                   if (element) {
@@ -378,8 +395,10 @@ function ImportProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChan
               }}
             >
               <FileText className="mx-auto h-7 w-7 text-muted-foreground" />
-              <p className="mt-2 text-[12.5px] font-medium">{looseFiles.length ? `${formatNumber(looseFiles.length)} files selected` : 'Drop text files here'}</p>
-              <p className="mt-0.5 text-[11px] text-muted-foreground">Use this for a handful of files; choose a folder to preserve directory structure.</p>
+              <p className="mt-2 text-[12.5px] font-medium">
+                {looseFiles.length ? t('projects.importDialog.filesSelected', { count: formatNumber(looseFiles.length) }) : t('projects.importDialog.files.drop')}
+              </p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">{t('projects.importDialog.files.hint')}</p>
               <input
                 type="file"
                 multiple
@@ -391,7 +410,7 @@ function ImportProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChan
 
           <TabsContent value="github" className="mt-3 space-y-3">
             <div className="space-y-1.5">
-              <Label htmlFor="github-url">Repository URL</Label>
+              <Label htmlFor="github-url">{t('projects.importDialog.github.urlLabel')}</Label>
               <Input
                 id="github-url"
                 value={githubUrl}
@@ -400,20 +419,24 @@ function ImportProjectDialog({ open, onOpenChange }: { open: boolean; onOpenChan
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="github-branch">Branch (optional)</Label>
-              <Input id="github-branch" value={branch} onChange={(e) => setBranch(e.target.value)} placeholder="Default branch" />
+              <Label htmlFor="github-branch">{t('projects.importDialog.github.branchLabel')}</Label>
+              <Input
+                id="github-branch"
+                value={branch}
+                onChange={(e) => setBranch(e.target.value)}
+                placeholder={t('projects.importDialog.github.branchPlaceholder')}
+              />
             </div>
-            <Alert variant="info" title="Public snapshots without a token">
-              GitHub imports download an archive of the repository at the selected branch. Private repositories require a connected token on the
-              GitHub page. Imported archives are subject to the same size and file-count limits.
+            <Alert variant="info" title={t('projects.importDialog.github.alertTitle')}>
+              {t('projects.importDialog.github.alertBody')}
             </Alert>
           </TabsContent>
         </Tabs>
 
-        {mutation.isError && <Alert variant="danger" title="Import failed">{(mutation.error as Error).message}</Alert>}
+        {mutation.isError && <Alert variant="danger" title={t('projects.importFailed')}>{(mutation.error as Error).message}</Alert>}
         {mutation.isPending && (
           <div className="flex items-center gap-2 text-[12px] text-muted-foreground">
-            <Spinner /> Extracting and indexing files…
+            <Spinner /> {t('projects.importDialog.extracting')}
           </div>
         )}
       </div>

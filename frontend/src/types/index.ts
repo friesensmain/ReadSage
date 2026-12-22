@@ -1,3 +1,13 @@
+import type { LanguageCode } from '@/i18n/languages';
+
+export type DocLanguage = LanguageCode;
+
+export interface LanguageOption {
+  code: DocLanguage;
+  name: string;
+  native_name: string;
+}
+
 export type ProviderKey = 'openrouter' | 'deepseek' | 'openai' | 'gemini' | 'anthropic';
 
 export type DocType =
@@ -258,6 +268,9 @@ export interface SkillPlan {
   template_name: string;
   task: string;
   section: string | null;
+  language?: DocLanguage;
+  language_name?: string;
+  language_native_name?: string;
   existing_document_supplied: boolean;
   provider: string | null;
   model: string | null;
@@ -367,6 +380,8 @@ export interface GenerationResult {
   task: string;
   section: string | null;
   template: string | null;
+  language?: DocLanguage;
+  language_name?: string;
   created_at: string;
   evidence_paths: string[];
   evidence_redactions: number;
@@ -379,6 +394,8 @@ export interface TransmissionPreview {
   doc_type: string;
   template: string | null;
   template_name: string;
+  language?: DocLanguage;
+  language_name?: string;
   notice: string;
   files: {
     path: string;
@@ -455,7 +472,9 @@ export interface AppSettings {
     ai_max_files: number | null;
     ai_max_file_chars: number | null;
     default_template: string;
+    default_doc_language: DocLanguage;
   };
+  languages?: LanguageOption[];
   templates: { id: string; name: string }[];
   doc_types: { id: string; label: string }[];
   limits: Record<string, number>;

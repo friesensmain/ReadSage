@@ -25,11 +25,13 @@ import { CodeEditor } from '@/components/shared/CodeEditor';
 import { StatusBadge } from '@/components/shared/StatusBadge';
 import { copyToClipboard, formatDate, formatDuration, formatNumber, timeAgo, truncate } from '@/lib/utils';
 import { toast, toastError } from '@/stores/ui';
+import { useTranslation } from '@/i18n';
 import type { HistoryItem } from '@/types';
 
 const PAGE_SIZE = 20;
 
-export function HistoryPage() {
+export function HistoryPage({ embedded = false }: { embedded?: boolean } = {}) {
+  const { t } = useTranslation();
   const projects = useProjectsQuery();
   const docTypes = useDocTypesQuery();
   const queryClient = useQueryClient();
@@ -66,9 +68,13 @@ export function HistoryPage() {
       void queryClient.invalidateQueries({ queryKey: ['history'] });
       void queryClient.invalidateQueries({ queryKey: queryKeys.projectDocuments(data.project_id) });
       void queryClient.invalidateQueries({ queryKey: queryKeys.stats });
-      toast({ title: `Restored ${data.document.filename}`, description: `Now at version ${data.document.version}.`, variant: 'success' });
+      toast({
+        title: t('history.toast.restoredTitle', { filename: data.document.filename }),
+        description: t('history.toast.restoredDescription', { version: data.document.version }),
+        variant: 'success',
+      });
     },
-    onError: (error) => toastError(error, 'Could not restore this generation'),
+    onError: (error) => toastError(error, t('history.toast.restoreFailed')),
   });
 
   const deleteMutation = useMutation({
@@ -78,9 +84,9 @@ export function HistoryPage() {
       setSelected(null);
       void queryClient.invalidateQueries({ queryKey: ['history'] });
       void queryClient.invalidateQueries({ queryKey: queryKeys.stats });
-      toast({ title: 'Generation deleted', variant: 'success' });
+      toast({ title: t('history.toast.deletedTitle'), variant: 'success' });
     },
-    onError: (error) => toastError(error, 'Could not delete the generation'),
+    onError: (error) => toastError(error, t('history.toast.deleteFailed')),
   });
 
   const items = historyQuery.data?.items ?? [];
@@ -92,23 +98,27 @@ export function HistoryPage() {
   const projectOptions = useMemo(() => projects.data?.projects ?? [], [projects.data]);
 
   return (
-    <div className="pb-10">
-      <PageHeader
-        icon={FileClock}
-        title="Generation History"
-        description="Every AI run is recorded locally with its provider, model, evidence paths, verification results and executed stages."
-        actions={
-          <Button variant="outline" size="sm" onClick={() => void historyQuery.refetch()} loading={historyQuery.isFetching}>
-            <RefreshCw /> Refresh
-          </Button>
-        }
-      />
+    <div className={embedded ? '' : 'pb-10'}>
+      {!embedded && (
+        <PageHeader
+          icon={FileClock}
+          title={t('history.title')}
+          description={t('history.description')}
+          actions={
+            <Button variant="outline" size="sm" onClick={() => void historyQuery.refetch()} loading={historyQuery.isFetching}>
+              <RefreshCw /> {t('history.refresh')}
+            </Button>
+          }
+        />
+      )}
 
       <div className="space-y-4 px-6 py-4">
         <Card>
           <CardContent className="flex flex-wrap items-end gap-3 px-4 py-3">
             <div className="min-w-[220px] space-y-1">
-              <label className="text-[11.5px] text-muted-foreground" htmlFor="history-project">Project</label>
+              <label className="text-[11.5px] text-muted-foreground" htmlFor="history-project">
+                {t('history.filters.project')}
+              </label>
               <Select
                 id="history-project"
                 value={projectFilter}
@@ -117,7 +127,7 @@ export function HistoryPage() {
                   setOffset(0);
                 }}
               >
-                <option value="">All projects</option>
+                <option value="">{t('history.filters.allProjects')}</option>
                 {projectOptions.map((project) => (
                   <option key={project.id} value={project.id}>
                     {project.name}
@@ -126,7 +136,9 @@ export function HistoryPage() {
               </Select>
             </div>
             <div className="min-w-[180px] space-y-1">
-              <label className="text-[11.5px] text-muted-foreground" htmlFor="history-doc-type">Document type</label>
+              <label className="text-[11.5px] text-muted-foreground" htmlFor="history-doc-type">
+                {t('history.filters.docType')}
+              </label>
               <Select
                 id="history-doc-type"
                 value={docTypeFilter}
@@ -135,7 +147,7 @@ export function HistoryPage() {
                   setOffset(0);
                 }}
               >
-                <option value="">All types</option>
+                <option value="">{t('history.filters.allTypes')}</option>
                 {(docTypes.data?.doc_types ?? []).map((info) => (
                   <option key={info.id} value={info.id}>
                     {info.label}
@@ -144,15 +156,15 @@ export function HistoryPage() {
               </Select>
             </div>
             <span className="ml-auto text-[11px] text-muted-foreground">
-              {formatNumber(total)} generation{total === 1 ? '' : 's'}
+              {t(total === 1 ? 'history.countOne' : 'history.countMany', { count: formatNumber(total) })}
             </span>
           </CardContent>
         </Card>
 
-        {historyQuery.isLoading && <LoadingBlock label="Loading history…" />}
+        {historyQuery.isLoading && <LoadingBlock label={t('history.loading')} />}
         {historyQuery.isError && <ErrorState message={(historyQuery.error as Error).message} onRetry={() => void historyQuery.refetch()} />}
         {historyQuery.data && items.length === 0 && (
-          <EmptyState icon={History} title="No generations recorded" description="Generate a document in the Studio, or change the filters above." />
+          <EmptyState icon={History} title={t('history.empty.title')} description={t('history.empty.description')} />
         )}
 
         {items.length > 0 && (
@@ -161,14 +173,14 @@ export function HistoryPage() {
               <table className="w-full min-w-[980px] text-[11.5px]">
                 <thead>
                   <tr className="border-b border-border bg-muted/40 text-left text-[10px] uppercase tracking-wide text-muted-foreground">
-                    <th className="px-3 py-2 font-medium">When</th>
-                    <th className="px-3 py-2 font-medium">Project</th>
-                    <th className="px-3 py-2 font-medium">Document</th>
-                    <th className="px-3 py-2 font-medium">Provider / model</th>
-                    <th className="px-3 py-2 font-medium">Status</th>
-                    <th className="px-3 py-2 text-right font-medium">Chars</th>
-                    <th className="px-3 py-2 font-medium">Verification</th>
-                    <th className="px-3 py-2 text-right font-medium">Actions</th>
+                    <th className="px-3 py-2 font-medium">{t('history.table.when')}</th>
+                    <th className="px-3 py-2 font-medium">{t('history.table.project')}</th>
+                    <th className="px-3 py-2 font-medium">{t('history.table.document')}</th>
+                    <th className="px-3 py-2 font-medium">{t('history.table.providerModel')}</th>
+                    <th className="px-3 py-2 font-medium">{t('history.table.status')}</th>
+                    <th className="px-3 py-2 text-right font-medium">{t('history.table.chars')}</th>
+                    <th className="px-3 py-2 font-medium">{t('history.table.verification')}</th>
+                    <th className="px-3 py-2 text-right font-medium">{t('history.table.actions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -198,7 +210,10 @@ export function HistoryPage() {
                       <td className="px-3 py-2">
                         {item.verification_summary ? (
                           <span className="text-[10px] text-muted-foreground">
-                            {formatNumber(item.verification_summary.verified ?? 0)} verified · {formatNumber(item.verification_summary.contradicted ?? 0)} contradicted
+                            {t('history.row.verificationSummary', {
+                              verified: formatNumber(item.verification_summary.verified ?? 0),
+                              contradicted: formatNumber(item.verification_summary.contradicted ?? 0),
+                            })}
                           </span>
                         ) : (
                           <span className="text-muted-foreground">—</span>
@@ -206,13 +221,13 @@ export function HistoryPage() {
                       </td>
                       <td className="px-3 py-2">
                         <div className="flex items-center justify-end gap-0.5">
-                          <Button variant="ghost" size="icon-sm" title="View generation" onClick={() => { setSelected(item); setDetailTab('preview'); setRestored(null); }}>
+                          <Button variant="ghost" size="icon-sm" title={t('history.actions.view')} onClick={() => { setSelected(item); setDetailTab('preview'); setRestored(null); }}>
                             <Eye />
                           </Button>
                           <Button
                             variant="ghost"
                             size="icon-sm"
-                            title="Restore this version"
+                            title={t('history.actions.restore')}
                             onClick={() => restoreMutation.mutate(item.id)}
                             loading={restoreMutation.isPending && restoreMutation.variables === item.id}
                           >
@@ -221,11 +236,11 @@ export function HistoryPage() {
                           <a
                             href={api.exportHistoryUrl(item.id)}
                             className="inline-flex h-7 w-7 items-center justify-center rounded-md text-foreground hover:bg-secondary/70"
-                            title="Download Markdown"
+                            title={t('history.actions.downloadMarkdown')}
                           >
                             <Download className="h-3.5 w-3.5" />
                           </a>
-                          <Button variant="ghost" size="icon-sm" title="Delete generation" onClick={() => setPendingDelete(item)}>
+                          <Button variant="ghost" size="icon-sm" title={t('history.actions.delete')} onClick={() => setPendingDelete(item)}>
                             <Trash2 className="text-destructive" />
                           </Button>
                         </div>
@@ -237,14 +252,14 @@ export function HistoryPage() {
             </div>
             <div className="flex items-center justify-between border-t border-border px-4 py-2 text-[11px] text-muted-foreground">
               <span>
-                Page {page} of {pages} · {formatNumber(total)} records
+                {t('history.pagination.summary', { page, pages, records: formatNumber(total) })}
               </span>
               <div className="flex gap-2">
                 <Button variant="outline" size="sm" disabled={offset === 0} onClick={() => setOffset(Math.max(0, offset - PAGE_SIZE))}>
-                  Previous
+                  {t('history.pagination.previous')}
                 </Button>
                 <Button variant="outline" size="sm" disabled={offset + PAGE_SIZE >= total} onClick={() => setOffset(offset + PAGE_SIZE)}>
-                  Next
+                  {t('history.pagination.next')}
                 </Button>
               </div>
             </div>
@@ -252,9 +267,9 @@ export function HistoryPage() {
         )}
 
         {restored && (
-          <Alert variant="success" title="Document restored">
+          <Alert variant="success" title={t('history.restored.title')}>
             <LinkButton size="sm" variant="outline" to={`/studio?project=${restored.projectId}&document=${restored.documentId}`}>
-              Open restored document in Studio
+              {t('history.restored.open')}
             </LinkButton>
           </Alert>
         )}
@@ -263,23 +278,35 @@ export function HistoryPage() {
       <Dialog
         open={Boolean(selected)}
         onOpenChange={(open) => !open && setSelected(null)}
-        title={selected ? `${selected.doc_type_label} · ${selected.project_name ?? selected.project_id}` : 'Generation'}
+        title={
+          selected
+            ? t('history.dialog.title', {
+                docType: selected.doc_type_label,
+                project: selected.project_name ?? selected.project_id,
+              })
+            : t('history.dialog.fallbackTitle')
+        }
         description={selected ? `${formatDate(selected.created_at)} · ${selected.provider}/${selected.model}` : ''}
         size="xl"
         footer={
           <>
             <Button variant="ghost" onClick={() => setSelected(null)}>
-              Close
+              {t('history.dialog.close')}
             </Button>
             {detail && (
               <Button
                 variant="outline"
                 onClick={() => {
                   const ok = copyToClipboard(detail.content ?? '');
-                  void ok.then((copied) => toast({ title: copied ? 'Markdown copied' : 'Could not copy', variant: copied ? 'success' : 'error' }));
+                  void ok.then((copied) =>
+                    toast({
+                      title: copied ? t('history.toast.markdownCopied') : t('history.toast.copyFailed'),
+                      variant: copied ? 'success' : 'error',
+                    }),
+                  );
                 }}
               >
-                <Copy /> Copy Markdown
+                <Copy /> {t('history.dialog.copyMarkdown')}
               </Button>
             )}
             {selected && (
@@ -287,18 +314,18 @@ export function HistoryPage() {
                 href={api.exportHistoryUrl(selected.id)}
                 className="inline-flex h-8 items-center gap-1.5 rounded-md border border-border px-3 text-[12.5px] font-medium hover:bg-secondary/70"
               >
-                <Download className="h-4 w-4" /> Download
+                <Download className="h-4 w-4" /> {t('history.dialog.download')}
               </a>
             )}
             {selected && (
               <Button onClick={() => restoreMutation.mutate(selected.id)} loading={restoreMutation.isPending}>
-                <RotateCcw /> Restore
+                <RotateCcw /> {t('history.dialog.restore')}
               </Button>
             )}
           </>
         }
       >
-        {detailQuery.isLoading && <LoadingBlock label="Loading generation…" />}
+        {detailQuery.isLoading && <LoadingBlock label={t('history.detail.loading')} />}
         {detailQuery.isError && <ErrorState message={(detailQuery.error as Error).message} />}
         {detail && (
           <div className="space-y-3">
@@ -307,12 +334,17 @@ export function HistoryPage() {
               <Badge variant="outline">{detail.doc_type_label}</Badge>
               {detail.template_name && <Badge variant="secondary">{detail.template_name}</Badge>}
               <span className="text-[10.5px] text-muted-foreground">
-                {formatNumber(detail.tokens.prompt ?? 0)} prompt / {formatNumber(detail.tokens.completion ?? 0)} completion tokens
+                {t('history.detail.tokens', {
+                  prompt: formatNumber(detail.tokens.prompt ?? 0),
+                  completion: formatNumber(detail.tokens.completion ?? 0),
+                })}
               </span>
-              <span className="ml-auto text-[10.5px] text-muted-foreground">{formatNumber(detail.content_length)} chars</span>
+              <span className="ml-auto text-[10.5px] text-muted-foreground">
+                {t('history.detail.chars', { count: formatNumber(detail.content_length) })}
+              </span>
             </div>
 
-            {detail.error && <Alert variant="danger" title="Generation failed">{detail.error}</Alert>}
+            {detail.error && <Alert variant="danger" title={t('history.detail.generationFailed')}>{detail.error}</Alert>}
 
             {detail.verification && (
               <div className="flex flex-wrap gap-1.5">
@@ -328,26 +360,32 @@ export function HistoryPage() {
             <Tabs value={detailTab} onValueChange={setDetailTab}>
               <TabsList>
                 <TabsTrigger value="preview">
-                  <Eye className="h-3.5 w-3.5" /> Preview
+                  <Eye className="h-3.5 w-3.5" /> {t('history.detail.tab.preview')}
                 </TabsTrigger>
-                <TabsTrigger value="source">Markdown</TabsTrigger>
-                <TabsTrigger value="stages">Stages & plan</TabsTrigger>
-                <TabsTrigger value="verification">Claims</TabsTrigger>
+                <TabsTrigger value="source">{t('history.detail.tab.markdown')}</TabsTrigger>
+                <TabsTrigger value="stages">{t('history.detail.tab.stages')}</TabsTrigger>
+                <TabsTrigger value="verification">{t('history.detail.tab.claims')}</TabsTrigger>
               </TabsList>
               <TabsContent value="preview">
                 <div className="max-h-[52vh] overflow-y-auto rounded-md border border-border px-4 py-3">
-                  <MarkdownPreview markdown={detail.content ?? ''} emptyText="This generation has no stored content." />
+                  <MarkdownPreview markdown={detail.content ?? ''} emptyText={t('history.detail.previewEmpty')} />
                 </div>
               </TabsContent>
               <TabsContent value="source">
                 <div className="h-[52vh] overflow-hidden rounded-md border border-border">
-                  <CodeEditor value={detail.content ?? ''} language="markdown" readOnly height="52vh" aria-label="Generation Markdown" />
+                  <CodeEditor
+                    value={detail.content ?? ''}
+                    language="markdown"
+                    readOnly
+                    height="52vh"
+                    aria-label={t('history.detail.markdownAria')}
+                  />
                 </div>
               </TabsContent>
               <TabsContent value="stages">
                 <div className="max-h-[52vh] space-y-3 overflow-y-auto">
                   <div>
-                    <p className="mono-label mb-1">Executed stages</p>
+                    <p className="mono-label mb-1">{t('history.detail.executedStages')}</p>
                     <div className="space-y-1">
                       {detail.stages.map((stage) => (
                         <div key={stage.key} className="flex items-center gap-2 rounded border border-border/70 px-2.5 py-1.5 text-[11.5px]">
@@ -360,7 +398,7 @@ export function HistoryPage() {
                   </div>
                   {detail.specialists.length > 0 && (
                     <div>
-                      <p className="mono-label mb-1">Specialists</p>
+                      <p className="mono-label mb-1">{t('history.detail.specialists')}</p>
                       <div className="flex flex-wrap gap-1">
                         {detail.specialists.map((specialist) => (
                           <Badge key={specialist} variant="secondary" className="normal-case">
@@ -372,7 +410,7 @@ export function HistoryPage() {
                   )}
                   {detail.skill_plan && (
                     <div>
-                      <p className="mono-label mb-1">Plan context</p>
+                      <p className="mono-label mb-1">{t('history.detail.planContext')}</p>
                       <p className="text-[11.5px] text-muted-foreground">{detail.skill_plan.execution_model.description}</p>
                       <div className="mt-1 flex flex-wrap gap-1">
                         {detail.skill_plan.stages.map((stage) => (
@@ -385,7 +423,7 @@ export function HistoryPage() {
                   )}
                   {Object.keys(detail.analysis_meta).length > 0 && (
                     <div>
-                      <p className="mono-label mb-1">Analysis metadata</p>
+                      <p className="mono-label mb-1">{t('history.detail.analysisMeta')}</p>
                       <pre className="max-h-40 overflow-auto rounded bg-muted p-2 font-mono text-[10px]">{JSON.stringify(detail.analysis_meta, null, 2)}</pre>
                     </div>
                   )}
@@ -393,7 +431,7 @@ export function HistoryPage() {
               </TabsContent>
               <TabsContent value="verification">
                 <div className="max-h-[52vh] space-y-1 overflow-y-auto">
-                  {!detail.verification?.claims.length && <p className="py-4 text-center text-[12px] text-muted-foreground">No verification claims stored.</p>}
+                  {!detail.verification?.claims.length && <p className="py-4 text-center text-[12px] text-muted-foreground">{t('history.detail.noClaims')}</p>}
                   {detail.verification?.claims.map((claim) => (
                     <div key={claim.id} className="rounded border border-border/70 px-2.5 py-1.5">
                       <div className="flex items-center gap-1.5">
@@ -413,9 +451,9 @@ export function HistoryPage() {
       <ConfirmDialog
         open={Boolean(pendingDelete)}
         onOpenChange={(open) => !open && setPendingDelete(null)}
-        title="Delete this generation record?"
-        description="The saved document version is not deleted. This removes the generation history entry, its stored content and verification snapshot."
-        confirmLabel="Delete generation"
+        title={t('history.delete.title')}
+        description={t('history.delete.description')}
+        confirmLabel={t('history.delete.confirm')}
         destructive
         loading={deleteMutation.isPending}
         onConfirm={() => pendingDelete && deleteMutation.mutate(pendingDelete.id)}

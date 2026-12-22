@@ -2,10 +2,10 @@
 
 Each template is a distinct structural/presentational specification — section
 hierarchy, recommended content, badge placement, table of contents behaviour,
-example style and formatting conventions. Templates never carry repository
-content themselves; the generator passes them to the skill pipeline as the
-structure to follow, and switching templates re-renders existing section
-content without regenerating it.
+example style, formatting conventions and editorial guidelines. Templates never
+carry repository content themselves; the generator passes them to the skill
+pipeline as the structure to follow, and switching templates re-renders existing
+section content without regenerating it.
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ TEMPLATES: list[dict[str, Any]] = [
     {
         "id": "minimal",
         "name": "Minimal",
-        "tagline": "Only what a reader needs to install and run the project.",
+        "tagline": "A short, no-nonsense README that gets a reader from clone to running in under a minute.",
         "best_for": ["Small utilities", "Internal scripts", "Early-stage prototypes"],
         "structure": ["title", "description", "installation", "usage", "license"],
         "optional_sections": ["requirements", "testing", "contributing"],
@@ -27,15 +27,23 @@ TEMPLATES: list[dict[str, Any]] = [
         "examples": "single",
         "conventions": [
             "Sentence-case H2 headings",
-            "One short paragraph per section; no bullet padding",
+            "One short paragraph per section; no bullet padding or marketing prose",
             "Single fenced code block per command sequence",
+            "No badges, table of contents or decorative separators",
+            "Keep the whole document under roughly 150 lines unless evidence requires more",
+        ],
+        "guidelines": [
+            "State what the project does in one or two sentences directly below the title.",
+            "Show the exact install command and the single most useful run command.",
+            "Mention tests, contributing or requirements only when the repository proves they exist.",
+            "Stop once the reader can install and run the project; omit sections without evidence.",
         ],
     },
     {
         "id": "professional-open-source",
         "name": "Professional Open Source",
-        "tagline": "Complete community-facing README with badges, usage and contribution paths.",
-        "best_for": ["Libraries and tools published publicly", "Projects accepting external contributions"],
+        "tagline": "The complete community-facing README: clear overview, badges, usage, contribution paths and license.",
+        "best_for": ["Libraries and tools published publicly", "Projects accepting external contributions", "Long-lived open-source repositories"],
         "structure": [
             "title", "description", "badges", "features", "tech_stack", "installation", "usage",
             "configuration", "api", "testing", "contributing", "security", "license", "acknowledgements",
@@ -47,16 +55,25 @@ TEMPLATES: list[dict[str, Any]] = [
         "examples": "multiple",
         "conventions": [
             "Title-case H2 headings",
-            "Inline status badges below the title, separated by spaces (no badge rows)",
-            "Table of contents immediately after the intro paragraph",
-            "Relative links to CONTRIBUTING.md, SECURITY.md and LICENSE",
+            "Inline status badges below the title, separated by spaces (no badge rows or HTML tables)",
+            "Table of contents immediately after the intro paragraph and kept in sync with final H2 headings",
+            "Relative links to CONTRIBUTING.md, SECURITY.md and LICENSE only when those files exist",
+            "Features as concise bullets with bold lead-ins; no superlatives",
+            "Code fences always carry a language tag and runnable commands use the detected package manager",
+        ],
+        "guidelines": [
+            "Open with a one-line tagline followed by a factual two-to-three sentence overview.",
+            "Order sections so a new contributor can understand, install, run and then contribute.",
+            "Include only template sections that repository evidence supports; omit the rest silently.",
+            "Keep the contribution and security sections short and link to the dedicated files.",
+            "State the detected SPDX license exactly; never invent a license when none exists.",
         ],
     },
     {
         "id": "developer-tool",
         "name": "Developer Tool",
-        "tagline": "Command-forward layout for CLIs, SDKs and build tooling.",
-        "best_for": ["CLI tools", "Build tools", "Developer utilities"],
+        "tagline": "Command-forward documentation for CLIs, SDKs and build tooling, with copy-paste workflows up front.",
+        "best_for": ["CLI tools", "Build tools", "Developer utilities", "Code generators and linters"],
         "structure": [
             "title", "description", "badges", "features", "requirements", "installation", "usage",
             "examples", "configuration", "architecture", "api", "contributing", "license",
@@ -68,16 +85,25 @@ TEMPLATES: list[dict[str, Any]] = [
         "examples": "multiple",
         "conventions": [
             "Sentence-case H2 headings",
-            "Every command in a separate fenced block with a `bash` or `sh` language tag",
+            "Every command in its own fenced block tagged `bash` or `sh`",
             "Show the primary command before any explanation in Usage",
-            "Group examples under H3 headings",
+            "Group realistic workflows under H3 headings (one task per example)",
+            "Document flags and options in a table with Flag, Description and Default when known",
+            "Call out required runtime versions before the first install command",
+        ],
+        "guidelines": [
+            "Lead with the problem the tool solves and the shortest command that demonstrates it.",
+            "Prefer real, tested commands from package scripts or manifest entry points over placeholders.",
+            "Explain configuration after the reader has a working command, not before.",
+            "Use the architecture section only when the repository has more than one meaningful module.",
+            "Never document flags or subcommands that cannot be traced to source or help output.",
         ],
     },
     {
         "id": "saas-product",
         "name": "SaaS Product",
-        "tagline": "Product-oriented overview with screenshots, configuration and deployment.",
-        "best_for": ["Web applications", "Hosted products with self-hosting instructions"],
+        "tagline": "Product-led overview for web apps and hosted services, covering screenshots, configuration and deployment.",
+        "best_for": ["Web applications", "Hosted products with self-hosting instructions", "Customer-facing dashboards"],
         "structure": [
             "title", "description", "screenshots", "features", "architecture", "tech_stack",
             "requirements", "installation", "configuration", "env_vars", "usage", "deployment",
@@ -90,16 +116,25 @@ TEMPLATES: list[dict[str, Any]] = [
         "examples": "single",
         "conventions": [
             "Title-case H2 headings",
-            "Features as a tight bulleted list with bold lead-ins",
-            "Screenshots placed before Features when image assets exist",
-            "Environment variables in a table with Name, Required, Description",
+            "Features as a tight bulleted list with bold lead-ins that describe user outcomes",
+            "Screenshots placed before Features and included only when image assets exist",
+            "Environment variables in a table with Name, Required, Description and a safe example value",
+            "Configuration steps ordered from local development to production deployment",
+            "Security notes describe implemented controls only; no absolute guarantees",
+        ],
+        "guidelines": [
+            "Describe the product in terms of who uses it and which workflow it improves.",
+            "Keep installation and configuration distinct: install first, then configure services.",
+            "List every environment variable shown in example files and group related variables together.",
+            "Use deployment instructions only from Dockerfiles, compose files, CI or platform configs that exist.",
+            "Link to the API section only when routes or an OpenAPI specification were detected.",
         ],
     },
     {
         "id": "cli-application",
         "name": "CLI Application",
-        "tagline": "Command reference first: install, run, options, configuration.",
-        "best_for": ["Terminal applications", "Task runners", "Developer CLIs"],
+        "tagline": "Terminal-first documentation: install, run, options and configuration, with a command reference readers can scan.",
+        "best_for": ["Terminal applications", "Task runners", "Developer CLIs", "Shell scripts with subcommands"],
         "structure": [
             "title", "description", "badges", "features", "installation", "usage", "examples",
             "configuration", "env_vars", "contributing", "license",
@@ -111,16 +146,25 @@ TEMPLATES: list[dict[str, Any]] = [
         "examples": "multiple",
         "conventions": [
             "Sentence-case H2 headings",
-            "One fenced `bash` block per command",
+            "One fenced `bash` block per command; avoid mixing several unrelated commands in one block",
             "Examples grouped by task under H3 headings",
-            "Options documented in a table with Flag, Description",
+            "Options documented in a table with Flag, Description and Default when known",
+            "Show the executable name exactly as declared by the package or script entry point",
+            "Configuration file formats and precedence rules only when visible in code",
+        ],
+        "guidelines": [
+            "Put the primary invocation directly under Usage before explaining every flag.",
+            "Show a realistic end-to-end example that a first-time user can copy and run.",
+            "Document global flags once and subcommand-specific flags near their subcommand.",
+            "Keep the focus on the terminal; do not add web screenshots or architecture sections.",
+            "Mention exit codes, output formats or config precedence only when evidenced in source.",
         ],
     },
     {
         "id": "api-backend",
         "name": "API / Backend",
-        "tagline": "Endpoint-aware structure for services and REST/GraphQL backends.",
-        "best_for": ["HTTP services", "Microservices", "Backend APIs"],
+        "tagline": "Endpoint-aware structure for HTTP services and backends, from architecture and configuration to request examples.",
+        "best_for": ["HTTP services", "Microservices", "Backend APIs", "REST and GraphQL servers"],
         "structure": [
             "title", "description", "badges", "features", "architecture", "tech_stack",
             "requirements", "installation", "configuration", "env_vars", "api", "examples",
@@ -133,16 +177,25 @@ TEMPLATES: list[dict[str, Any]] = [
         "examples": "multiple",
         "conventions": [
             "Title-case H2 headings",
-            "API Reference as an H2 with one H3 per endpoint",
+            "API Reference as an H2 with one H3 per endpoint or endpoint group",
             "Requests and responses in separate fenced `http` or `json` blocks",
-            "Environment variables in a table with Name, Required, Description",
+            "Environment variables in a table with Name, Required, Description and a safe default",
+            "Authentication and error envelopes documented only when visible in code or specs",
+            "Every endpoint matches the detected HTTP method and path exactly",
+        ],
+        "guidelines": [
+            "Explain the service boundary and main components before listing endpoints.",
+            "Document only routes found in source or an OpenAPI specification; never invent endpoints or fields.",
+            "Derive example requests from real paths and visible parameters; never fabricate response payloads.",
+            "State the local run command and how configuration is supplied before deployment notes.",
+            "Use the security section for evidenced controls, secret handling and reporting guidance only.",
         ],
     },
     {
         "id": "frontend-application",
         "name": "Frontend Application",
-        "tagline": "Screenshot-first README for single-page and client applications.",
-        "best_for": ["React/Vue/Svelte apps", "Single-page applications", "Dashboards"],
+        "tagline": "Screenshot-first README for single-page and client applications, with scripts, environment and structure at a glance.",
+        "best_for": ["React/Vue/Svelte apps", "Single-page applications", "Dashboards and client portals"],
         "structure": [
             "title", "description", "screenshots", "features", "tech_stack", "requirements",
             "installation", "configuration", "env_vars", "usage", "structure", "testing",
@@ -155,16 +208,25 @@ TEMPLATES: list[dict[str, Any]] = [
         "examples": "single",
         "conventions": [
             "Sentence-case H2 headings",
-            "Screenshots immediately after the description",
-            "Scripts table with Script, Description",
-            "Environment variables use the VITE_/PUBLIC_/NEXT_PUBLIC_ prefixes found in the project",
+            "Screenshots immediately after the description, only when image assets exist",
+            "Scripts table with Script and Description using the detected package manager",
+            "Environment variables use the client-side prefixes found in the project (for example VITE_, NEXT_PUBLIC_)",
+            "Project structure tree highlights only meaningful directories and files",
+            "Deployment steps reflect actual build scripts and hosting configuration files",
+        ],
+        "guidelines": [
+            "Tell the reader what the interface does and which stack renders it in the opening paragraph.",
+            "Put the install, dev and build commands near the top so the app runs quickly.",
+            "Document environment variables with the exact names found in source or example files.",
+            "Mention backend API integration only when the repository contains API calls or specs.",
+            "Keep component-level detail out unless the repository documents a public component API.",
         ],
     },
     {
         "id": "python-package",
         "name": "Python Package",
-        "tagline": "Packaging-aware README: install from PyPI or source, import, configure.",
-        "best_for": ["Installable Python libraries", "PyPI packages"],
+        "tagline": "Packaging-aware README for Python libraries: install from PyPI or source, import, configure and contribute.",
+        "best_for": ["Installable Python libraries", "PyPI packages", "Reusable Python modules"],
         "structure": [
             "title", "description", "badges", "features", "requirements", "installation",
             "usage", "api", "configuration", "contributing", "license",
@@ -177,15 +239,24 @@ TEMPLATES: list[dict[str, Any]] = [
         "conventions": [
             "Sentence-case H2 headings",
             "Install commands tagged `bash`; Python snippets tagged `python`",
-            "Use the package name and extras exactly as declared in pyproject.toml",
+            "Use the package name and extras exactly as declared in pyproject.toml or setup metadata",
             "Quickstart in the first Usage block under 15 lines",
+            "Show the supported Python version from requires-python or classifiers",
+            "Document public classes and functions only when they are importable from the package",
+        ],
+        "guidelines": [
+            "Explain what the package provides and a minimal import example before installation details.",
+            "Prefer `pip install -e .` for source checkouts and only claim PyPI install when package metadata supports it.",
+            "List runtime requirements from manifest data rather than guessing version ranges.",
+            "Keep the API section focused on public symbols with short, runnable examples.",
+            "Mention tests only when a test suite and runner are detected.",
         ],
     },
     {
         "id": "js-ts-package",
         "name": "JavaScript / TypeScript Package",
-        "tagline": "npm-ecosystem layout with import examples and script reference.",
-        "best_for": ["npm packages", "TypeScript libraries", "Monorepo packages"],
+        "tagline": "npm-ecosystem layout with import examples, API surface and script reference for JS and TS packages.",
+        "best_for": ["npm packages", "TypeScript libraries", "Monorepo packages", "Shared JS utilities"],
         "structure": [
             "title", "description", "badges", "features", "requirements", "installation",
             "usage", "api", "examples", "contributing", "license",
@@ -198,15 +269,24 @@ TEMPLATES: list[dict[str, Any]] = [
         "conventions": [
             "Sentence-case H2 headings",
             "Install commands tagged `bash`; code tagged `ts` or `js` matching the package language",
-            "Use the package manager detected in the repo consistently",
+            "Use the package manager detected in the repo consistently (npm, pnpm, yarn or bun)",
             "Show ESM import syntax unless the manifest declares CommonJS only",
+            "Declare the minimum Node.js version from engines when present",
+            "Examples show the smallest complete import-and-call snippet",
+        ],
+        "guidelines": [
+            "State the package's purpose and primary export in the first two sentences.",
+            "Use the exact package name from package.json in import examples.",
+            "Document each public export briefly and link to more complete examples where useful.",
+            "Describe build, test and publish scripts only when they exist in package.json.",
+            "Do not claim registry publication or compatibility that manifests do not support.",
         ],
     },
     {
         "id": "full-stack",
         "name": "Full-Stack Application",
-        "tagline": "Frontend + backend + deployment narrative for complete applications.",
-        "best_for": ["Monorepos", "Frontend and backend in one repository", "Starters"],
+        "tagline": "End-to-end documentation for repositories that combine frontend, backend, data and deployment in one place.",
+        "best_for": ["Monorepos", "Frontend and backend in one repository", "Starter templates", "Full-stack demos"],
         "structure": [
             "title", "description", "screenshots", "features", "architecture", "tech_stack",
             "requirements", "installation", "configuration", "env_vars", "usage", "structure",
@@ -219,16 +299,25 @@ TEMPLATES: list[dict[str, Any]] = [
         "examples": "multiple",
         "conventions": [
             "Title-case H2 headings",
-            "Architecture describes each app/package and how they connect",
+            "Architecture describes each app or package and how they connect using evidenced imports, routes or config",
             "Separate install and run instructions per component when there are multiple package managers",
             "Environment variables grouped by component in tables",
+            "Project structure maps top-level directories to their responsibilities",
+            "Root-level commands are distinguished from per-component commands",
+        ],
+        "guidelines": [
+            "Open with the user-facing capability and a compact map of the repository's main parts.",
+            "Give a single quick-start path for local development, then per-component details.",
+            "Show how the frontend reaches the backend only when code or configuration demonstrates it.",
+            "Document the API surface from detected routes or specifications, not from assumptions.",
+            "Include deployment and security notes only when the repository contains supporting files.",
         ],
     },
     {
         "id": "library-sdk",
         "name": "Library / SDK",
-        "tagline": "API-surface reference with examples and integration guidance.",
-        "best_for": ["Client SDKs", "Frameworks", "Shared libraries"],
+        "tagline": "API-surface reference with complete examples and integration guidance for client SDKs, frameworks and shared libraries.",
+        "best_for": ["Client SDKs", "Frameworks", "Shared libraries", "Plugin APIs"],
         "structure": [
             "title", "description", "badges", "features", "installation", "usage", "examples",
             "api", "requirements", "testing", "contributing", "license",
@@ -241,15 +330,24 @@ TEMPLATES: list[dict[str, Any]] = [
         "conventions": [
             "Sentence-case H2 headings",
             "API section lists public symbols grouped under H3 headings",
-            "Every example is a complete, runnable snippet",
+            "Every example is a complete, runnable snippet with imports included",
             "Compatibility and requirements stated only from manifest data",
+            "Use the language of the library for code blocks and keep identifiers verbatim",
+            "Configuration options grouped by concern rather than listed alphabetically",
+        ],
+        "guidelines": [
+            "Explain the integration problem the library solves and its main abstraction in the intro.",
+            "Show the most common integration path first, then advanced examples under Examples.",
+            "Group public API entries by module or class and note required arguments.",
+            "Avoid internal helpers, private symbols and undocumented behaviour.",
+            "Mention runtime compatibility, peer dependencies and version constraints from manifests.",
         ],
     },
     {
         "id": "mobile-application",
         "name": "Mobile Application",
-        "tagline": "Screenshots, platform requirements, build and release guidance.",
-        "best_for": ["Flutter", "React Native", "Native iOS/Android apps"],
+        "tagline": "Screenshots, platform requirements, build and release guidance for iOS, Android and cross-platform apps.",
+        "best_for": ["Flutter", "React Native", "Native iOS/Android apps", "Mobile starter projects"],
         "structure": [
             "title", "description", "screenshots", "features", "tech_stack", "requirements",
             "installation", "configuration", "env_vars", "usage", "structure", "testing",
@@ -265,6 +363,15 @@ TEMPLATES: list[dict[str, Any]] = [
             "Platform requirements listed per platform (iOS, Android) only when configured",
             "Screenshots in a compact two-column HTML table or stacked images",
             "Build and store release steps come from actual configuration files",
+            "Environment variables and build flavours use the exact names found in project configuration",
+            "Project structure highlights platform folders, shared code and assets",
+        ],
+        "guidelines": [
+            "Describe the app, its target platforms and the main user flow in the opening paragraph.",
+            "Put prerequisites and the first run command before platform-specific details.",
+            "Document signing, build variants and store release only when config files show them.",
+            "Include screenshots only when image assets exist in the repository.",
+            "Keep API and architecture sections optional and evidence-driven.",
         ],
     },
 ]
@@ -378,13 +485,15 @@ def render_template_preview(template_id: str, project_name: str = "Acme Notes") 
 
 
 def list_templates() -> list[dict[str, Any]]:
+    from app.documentation.sections import README_SECTIONS
+
     result: list[dict[str, Any]] = []
     for t in TEMPLATES:
         result.append(
             {
                 **t,
                 "recommended_content": {
-                    sid: __import__("app.documentation.sections", fromlist=["README_SECTIONS"]).README_SECTIONS[sid]["purpose"]
+                    sid: README_SECTIONS[sid]["purpose"]
                     for sid in t["structure"]
                     if sid != "title"
                 },

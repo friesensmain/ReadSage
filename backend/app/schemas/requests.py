@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, field_validator
 
 ProviderKey = Literal["openrouter", "deepseek", "openai", "gemini", "anthropic"]
 DocType = Literal["readme", "contributing", "changelog", "security", "code_of_conduct", "api", "installation"]
+DocLanguage = Literal["en", "de", "fr", "pt", "it", "tr", "pl", "es", "nl"]
 
 
 class ProviderUpsertRequest(BaseModel):
@@ -71,6 +72,7 @@ class PlanRequest(BaseModel):
     section: str | None = None
     provider: str | None = None
     model: str | None = None
+    language: DocLanguage | None = None
 
 
 class GenerateRequest(BaseModel):
@@ -79,6 +81,7 @@ class GenerateRequest(BaseModel):
     provider: str | None = None
     model: str | None = None
     stream: bool = False
+    language: DocLanguage | None = None
 
 
 class ImproveRequest(BaseModel):
@@ -87,6 +90,7 @@ class ImproveRequest(BaseModel):
     provider: str | None = None
     model: str | None = None
     audit_id: str | None = None
+    language: DocLanguage | None = None
 
 
 class SectionRequest(BaseModel):
@@ -95,6 +99,7 @@ class SectionRequest(BaseModel):
     template: str | None = None
     provider: str | None = None
     model: str | None = None
+    language: DocLanguage | None = None
 
 
 class AuditRequest(BaseModel):
@@ -146,6 +151,7 @@ class SettingsUpdateRequest(BaseModel):
     ai_max_files: int | None = Field(default=None, ge=1, le=40)
     ai_max_file_chars: int | None = Field(default=None, ge=500, le=30_000)
     default_template: str | None = None
+    default_doc_language: DocLanguage | None = None
 
 
 class SettingsResetRequest(BaseModel):

@@ -255,6 +255,7 @@ def skill_plan(payload: PlanRequest, project: Project = Depends(get_project), db
         section=payload.section,
         provider=payload.provider,
         model=payload.model,
+        language=payload.language,
     )
     return {"plan": plan, "doc_types": DOC_TYPES, "section_order": SECTION_ORDER}
 
@@ -278,6 +279,7 @@ def preview_transmission(
         task="generate",
         provider=payload.provider or project.default_provider,
         model=payload.model,
+        language=payload.language,
     )
     chosen_provider = payload.provider or project.default_provider
     chosen_model = payload.model or (project.default_model if chosen_provider == project.default_provider else None)
@@ -321,6 +323,8 @@ def preview_transmission(
         "doc_type": payload.doc_type,
         "template": plan.get("template"),
         "template_name": plan.get("template_name"),
+        "language": plan.get("language"),
+        "language_name": plan.get("language_name"),
         "notice": (
             "ReadSage is local-first, but AI generation sends the evidence listed below to "
             f"{provider_label} for processing under that provider's own terms and privacy policy. "
@@ -366,6 +370,7 @@ async def generate_document(
         task="generate",
         provider=payload.provider or project.default_provider,
         model=payload.model,
+        language=payload.language,
         stream=False,
     )
     return {"result": result}
@@ -404,6 +409,7 @@ async def generate_document_stream(project_id: str, payload: GenerateRequest, re
                     task="generate",
                     provider=payload.provider or project.default_provider,
                     model=payload.model,
+                    language=payload.language,
                     on_event=on_event,
                     stream=True,
                 )
@@ -460,6 +466,7 @@ async def improve_document(
         provider=payload.provider or project.default_provider,
         model=payload.model,
         audit_id=payload.audit_id,
+        language=payload.language,
     )
     return {"result": result}
 
@@ -478,6 +485,7 @@ async def regenerate_section(
         section=payload.section,
         provider=payload.provider or project.default_provider,
         model=payload.model,
+        language=payload.language,
     )
     return {"result": result}
 

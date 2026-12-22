@@ -1,0 +1,6 @@
+{
+  "connections.title": "Connections",
+  "connections.description": "Connect ReadSage to your AI providers and GitHub account. Credentials stay on this machine.",
+  "connections.tab.providers": "AI Providers",
+  "connections.tab.github": "GitHub"
+}

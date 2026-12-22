@@ -19,9 +19,11 @@ import { Badge } from '@/components/ui/badge';
 import { Alert, EmptyState, ErrorState, LoadingBlock } from '@/components/ui/feedback';
 import { ProjectPicker } from '@/components/shared/ProjectPicker';
 import { formatNumber, timeAgo } from '@/lib/utils';
+import { useTranslation } from '@/i18n';
 import type { DocType } from '@/types';
 
-export function SkillsPage() {
+export function SkillsPage({ embedded = false }: { embedded?: boolean } = {}) {
+  const { t } = useTranslation();
   const { projectId, project, isLoading } = useActiveProject();
   const docTypes = useDocTypesQuery();
   const templates = useTemplatesQuery();
@@ -48,25 +50,27 @@ export function SkillsPage() {
   const plan = planQuery.data?.plan;
 
   return (
-    <div className="pb-10">
-      <PageHeader
-        icon={Sparkles}
-        title="AI Skill Engine"
-        description="Ten built-in specialists, selected by repository evidence and executed as an honest sequential pipeline — not parallel autonomous agents."
-        actions={
-          <>
-            <ProjectPicker compact />
-            <Button variant="outline" size="sm" onClick={() => void planQuery.refetch()} loading={planQuery.isFetching}>
-              <RefreshCw /> Re-plan
-            </Button>
-          </>
-        }
-      />
+    <div className={embedded ? '' : 'pb-10'}>
+      {!embedded && (
+        <PageHeader
+          icon={Sparkles}
+          title={t('skills.title')}
+          description={t('skills.description')}
+          actions={
+            <>
+              <ProjectPicker compact />
+              <Button variant="outline" size="sm" onClick={() => void planQuery.refetch()} loading={planQuery.isFetching}>
+                <RefreshCw /> {t('skills.replan')}
+              </Button>
+            </>
+          }
+        />
+      )}
 
       <div className="space-y-4 px-6 py-4">
-        {isLoading && <LoadingBlock label="Loading project…" />}
+        {isLoading && <LoadingBlock label={t('skills.loadingProject')} />}
         {!isLoading && !projectId && (
-          <EmptyState icon={Sparkles} title="No project selected" description="Import and analyse a repository to let the skill engine choose specialists from evidence." />
+          <EmptyState icon={Sparkles} title={t('skills.noProjectTitle')} description={t('skills.noProjectDescription')} />
         )}
 
         {projectId && (
@@ -74,7 +78,7 @@ export function SkillsPage() {
             <Card>
               <CardContent className="flex flex-wrap items-end gap-3 px-4 py-3">
                 <div className="min-w-[180px] space-y-1">
-                  <Label htmlFor="skill-doc-type">Document type</Label>
+                  <Label htmlFor="skill-doc-type">{t('skills.docType')}</Label>
                   <Select id="skill-doc-type" value={docType} onChange={(e) => setDocType(e.target.value as DocType)}>
                     {(docTypes.data?.doc_types ?? []).map((info) => (
                       <option key={info.id} value={info.id}>
@@ -84,9 +88,9 @@ export function SkillsPage() {
                   </Select>
                 </div>
                 <div className="min-w-[200px] space-y-1">
-                  <Label htmlFor="skill-template">Template</Label>
+                  <Label htmlFor="skill-template">{t('skills.template')}</Label>
                   <Select id="skill-template" value={template} onChange={(e) => setTemplate(e.target.value)}>
-                    <option value="">Auto</option>
+                    <option value="">{t('skills.templateAuto')}</option>
                     {(templates.data?.templates ?? []).map((item) => (
                       <option key={item.id} value={item.id}>
                         {item.name}
@@ -96,35 +100,37 @@ export function SkillsPage() {
                 </div>
                 <div className="ml-auto flex items-center gap-2">
                   <LinkButton size="sm" variant="outline" to={`/studio?project=${projectId}&doc=${docType}${template ? `&template=${template}` : ''}`}>
-                    <Wand2 /> Open in Studio
+                    <Wand2 /> {t('skills.openInStudio')}
                   </LinkButton>
                 </div>
               </CardContent>
             </Card>
 
-            {planQuery.isLoading && <LoadingBlock label="Selecting specialists from repository evidence…" />}
+            {planQuery.isLoading && <LoadingBlock label={t('skills.selectingSpecialists')} />}
             {planQuery.isError && <ErrorState message={(planQuery.error as Error).message} onRetry={() => void planQuery.refetch()} />}
 
             {plan && (
               <>
                 <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                  <Summary label="Task" value={plan.task.replace(/_/g, ' ')} />
-                  <Summary label="Template" value={plan.template_name} />
-                  <Summary label="Specialists" value={String(plan.selected_specialists.length)} />
-                  <Summary label="Stages" value={`${plan.execution_model.stage_count} sequential`} />
+                  <Summary label={t('skills.summary.task')} value={plan.task.replace(/_/g, ' ')} />
+                  <Summary label={t('skills.summary.template')} value={plan.template_name} />
+                  <Summary label={t('skills.summary.specialists')} value={String(plan.selected_specialists.length)} />
+                  <Summary label={t('skills.summary.stages')} value={t('skills.summary.stagesValue', { count: plan.execution_model.stage_count })} />
                 </div>
 
-                <Alert variant="info" title="How this plan executes">
-                  {plan.execution_model.description} Stages run in order: {plan.execution_model.stages.join(' → ')}. The brief and review stages are recoverable; the draft
-                  stage is required. Section regeneration reuses the same specialists but skips the brief.
+                <Alert variant="info" title={t('skills.execution.title')}>
+                  {t('skills.execution.description', {
+                    description: plan.execution_model.description,
+                    stages: plan.execution_model.stages.join(' → '),
+                  })}
                 </Alert>
 
                 <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_360px]">
                   <div className="space-y-4">
                     <Card>
                       <CardHeader>
-                        <CardTitle>Sequential stages</CardTitle>
-                        <CardDescription>Each stage receives the evidence package and the prior stage's output.</CardDescription>
+                        <CardTitle>{t('skills.stages.title')}</CardTitle>
+                        <CardDescription>{t('skills.stages.description')}</CardDescription>
                       </CardHeader>
                       <CardContent className="space-y-2">
                         {plan.stages.map((stage) => (
@@ -155,7 +161,9 @@ export function SkillsPage() {
                               </ul>
                             )}
                             {stage.evidence_refs.length > 0 && (
-                              <p className="mt-1.5 truncate font-mono text-[10px] text-muted-foreground">Evidence: {stage.evidence_refs.join(', ')}</p>
+                              <p className="mt-1.5 truncate font-mono text-[10px] text-muted-foreground">
+                                {t('skills.stages.evidence', { refs: stage.evidence_refs.join(', ') })}
+                              </p>
                             )}
                           </div>
                         ))}
@@ -164,8 +172,8 @@ export function SkillsPage() {
 
                     <Card>
                       <CardHeader>
-                        <CardTitle>Plan constraints</CardTitle>
-                        <CardDescription>Hard rules applied to every generation.</CardDescription>
+                        <CardTitle>{t('skills.constraints.title')}</CardTitle>
+                        <CardDescription>{t('skills.constraints.description')}</CardDescription>
                       </CardHeader>
                       <CardContent>
                         <ul className="space-y-1 text-[11.5px] text-muted-foreground">
@@ -182,8 +190,8 @@ export function SkillsPage() {
                   <div className="space-y-4">
                     <Card>
                       <CardHeader>
-                        <CardTitle>Selected specialists</CardTitle>
-                        <CardDescription>Chosen because the repository supplied matching evidence.</CardDescription>
+                        <CardTitle>{t('skills.specialists.title')}</CardTitle>
+                        <CardDescription>{t('skills.specialists.description')}</CardDescription>
                       </CardHeader>
                       <CardContent className="space-y-1.5">
                         {plan.selected_specialists.map((specialist) => (
@@ -199,27 +207,27 @@ export function SkillsPage() {
                             <p className="mt-1 text-[10.5px] text-accent">{specialist.reason}</p>
                           </div>
                         ))}
-                        {plan.selected_specialists.length === 0 && <p className="text-[11.5px] text-muted-foreground">No specialists matched this repository.</p>}
+                        {plan.selected_specialists.length === 0 && <p className="text-[11.5px] text-muted-foreground">{t('skills.specialists.empty')}</p>}
                       </CardContent>
                     </Card>
 
                     <Card>
                       <CardHeader>
-                        <CardTitle>Evidence context</CardTitle>
-                        <CardDescription>Static facts passed to the pipeline.</CardDescription>
+                        <CardTitle>{t('skills.context.title')}</CardTitle>
+                        <CardDescription>{t('skills.context.description')}</CardDescription>
                       </CardHeader>
                       <CardContent className="space-y-1 text-[11px]">
-                        <ContextRow label="Files" value={formatNumber(plan.context.file_count)} />
-                        <ContextRow label="Primary language" value={plan.context.primary_language ?? '—'} />
-                        <ContextRow label="Frameworks" value={(plan.context.frameworks ?? []).join(', ') || '—'} />
-                        <ContextRow label="Docs found" value={formatNumber(plan.context.documentation_files)} />
-                        <ContextRow label="Existing doc" value={plan.existing_document_supplied ? 'Yes' : 'No'} />
-                        <ContextRow label="Provider" value={plan.provider ?? 'Not configured'} />
-                        <ContextRow label="Model" value={plan.model ?? '—'} />
-                        <ContextRow label="Generated" value={timeAgo(plan.generated_at)} />
+                        <ContextRow label={t('skills.context.files')} value={formatNumber(plan.context.file_count)} />
+                        <ContextRow label={t('skills.context.primaryLanguage')} value={plan.context.primary_language ?? '—'} />
+                        <ContextRow label={t('skills.context.frameworks')} value={(plan.context.frameworks ?? []).join(', ') || '—'} />
+                        <ContextRow label={t('skills.context.docsFound')} value={formatNumber(plan.context.documentation_files)} />
+                        <ContextRow label={t('skills.context.existingDoc')} value={plan.existing_document_supplied ? t('skills.context.yes') : t('skills.context.no')} />
+                        <ContextRow label={t('skills.context.provider')} value={plan.provider ?? t('skills.context.notConfigured')} />
+                        <ContextRow label={t('skills.context.model')} value={plan.model ?? '—'} />
+                        <ContextRow label={t('skills.context.generated')} value={timeAgo(plan.generated_at)} />
                         {plan.excluded_by_user && plan.excluded_by_user.length > 0 && (
                           <div className="pt-1">
-                            <p className="mono-label mb-1">Excluded by settings</p>
+                            <p className="mono-label mb-1">{t('skills.context.excludedBySettings')}</p>
                             <div className="flex flex-wrap gap-1">
                               {plan.excluded_by_user.map((path) => (
                                 <Badge key={path} variant="outline" className="normal-case">
@@ -234,18 +242,18 @@ export function SkillsPage() {
 
                     <Card>
                       <CardHeader>
-                        <CardTitle>Try it</CardTitle>
-                        <CardDescription>Generate this plan against the active repository.</CardDescription>
+                        <CardTitle>{t('skills.tryIt.title')}</CardTitle>
+                        <CardDescription>{t('skills.tryIt.description')}</CardDescription>
                       </CardHeader>
                       <CardContent>
                         <LinkButton
                           className="w-full"
                           to={`/studio?project=${projectId}&doc=${docType}${template ? `&template=${template}` : ''}`}
                         >
-                          <Wand2 /> Open Studio with this plan
+                          <Wand2 /> {t('skills.tryIt.openStudio')}
                         </LinkButton>
                         <p className="mt-2 text-[10.5px] text-muted-foreground">
-                          The Studio will rebuild the plan for the exact document, show the evidence package and ask for confirmation before anything is sent.
+                          {t('skills.tryIt.hint')}
                         </p>
                       </CardContent>
                     </Card>
@@ -257,7 +265,10 @@ export function SkillsPage() {
                   <Terminal className="h-3.5 w-3.5" />
                   <ClipboardCheck className="h-3.5 w-3.5" />
                   <span>
-                    Plan for {project?.name ?? 'project'} generated {timeAgo(plan.generated_at)}. Planning itself is local and does not call an AI provider.
+                    {t('skills.footer', {
+                      name: project?.name ?? t('skills.projectFallback'),
+                      time: timeAgo(plan.generated_at),
+                    })}
                   </span>
                 </div>
               </>

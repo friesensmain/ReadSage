@@ -1,11 +1,13 @@
 import { useMemo } from 'react';
 import { computeLineDiff, parseUnifiedDiff, type DiffOp } from '@/lib/markdown';
 import { cn } from '@/lib/utils';
+import { useTranslation } from '@/i18n';
 
 const MAX_RENDERED_LINES = 2500;
 
 /** Render a unified diff (e.g. the GitHub push preview) with add/remove colours. */
 export function UnifiedDiffView({ diff, className }: { diff: string; className?: string }) {
+  const { t } = useTranslation();
   const lines = useMemo(() => parseUnifiedDiff(diff), [diff]);
   const truncated = lines.length > MAX_RENDERED_LINES;
   const visible = truncated ? lines.slice(0, MAX_RENDERED_LINES) : lines;
@@ -28,7 +30,7 @@ export function UnifiedDiffView({ diff, className }: { diff: string; className?:
           </div>
         ))}
       </pre>
-      {truncated && <p className="border-t border-border px-3 py-2 text-[11px] text-muted-foreground">Diff truncated to {MAX_RENDERED_LINES} lines.</p>}
+      {truncated && <p className="border-t border-border px-3 py-2 text-[11px] text-muted-foreground">{t('common.diffTruncated', { count: MAX_RENDERED_LINES })}</p>}
     </div>
   );
 }
@@ -47,6 +49,7 @@ function opPrefix(op: DiffOp): string {
 
 /** Render a line diff between two in-memory strings (version comparison). */
 export function LineDiffView({ oldText, newText, className }: { oldText: string; newText: string; className?: string }) {
+  const { t } = useTranslation();
   const ops = useMemo(() => computeLineDiff(oldText, newText), [oldText, newText]);
   const truncated = ops.length > MAX_RENDERED_LINES;
   const visible = truncated ? ops.slice(0, MAX_RENDERED_LINES) : ops;
@@ -60,7 +63,7 @@ export function LineDiffView({ oldText, newText, className }: { oldText: string;
           </div>
         ))}
       </pre>
-      {truncated && <p className="border-t border-border px-3 py-2 text-[11px] text-muted-foreground">Diff truncated to {MAX_RENDERED_LINES} lines.</p>}
+      {truncated && <p className="border-t border-border px-3 py-2 text-[11px] text-muted-foreground">{t('common.diffTruncated', { count: MAX_RENDERED_LINES })}</p>}
     </div>
   );
 }

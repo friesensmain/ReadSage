@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
+from app.documentation.languages import get_doc_language, language_instruction
 from app.documentation.sections import DOC_TYPES
 from app.documentation.templates import get_template
 from app.skills.profiles import PROFILES
@@ -235,6 +236,8 @@ def _specialist_instructions(
         ]
         if template.get("excluded_sections"):
             lines.append("Sections to omit for this template: " + ", ".join(template["excluded_sections"]) + ".")
+        if template.get("guidelines"):
+            lines.append("Template editorial guidelines: " + "; ".join(template["guidelines"]) + ".")
         if readme:
             lines.append(f"An existing README ({readme['path']}) is present. Preserve its accurate information, fix inaccuracies, and close gaps.")
         if section:
@@ -390,10 +393,13 @@ def build_skill_plan(
     existing_document: bool = False,
     provider: str | None = None,
     model: str | None = None,
+    language: str | None = None,
 ) -> dict[str, Any]:
     if doc_type not in DOC_TYPES:
         doc_type = "readme"
     template = get_template(template_id)
+    doc_language = get_doc_language(language)
+    lang_instruction = language_instruction(doc_language.code)
     analysis = analysis or {}
     f = _facts(analysis)
     evidence_refs = build_evidence_refs(analysis)
@@ -413,6 +419,9 @@ def build_skill_plan(
     brief_instructions: list[str] = []
     for sid in brief_specialists:
         brief_instructions.extend(_specialist_instructions(sid, analysis, doc_type, template, section))
+    brief_instructions.append(
+        "Keep JSON field values in English; the drafting stage translates the final document into the requested language."
+    )
     brief_instructions.append(
         "Return JSON only: {\"project_summary\": \"...\", \"confirmed_facts\": [\"...\"], \"purpose\": \"...\", "
         "\"section_plan\": [{\"section\": \"...\", \"include\": true, \"reason\": \"...\"}], "
@@ -435,6 +444,7 @@ def build_skill_plan(
     draft_instructions: list[str] = []
     for sid in draft_specialists:
         draft_instructions.extend(_specialist_instructions(sid, analysis, doc_type, template, section))
+    draft_instructions.append(f"Target document language: {doc_language.name} ({doc_language.native_name}). {lang_instruction}")
     if not f["license"] and doc_type in {"readme", "installation", "contributing"}:
         draft_instructions.append(
             "No LICENSE file was found in the repository: do not write a license claim (such as MIT or Apache) "
@@ -460,6 +470,11 @@ def build_skill_plan(
     review_instructions: list[str] = []
     for sid in review_specialists:
         review_instructions.extend(_specialist_instructions(sid, analysis, doc_type, template, section))
+    review_instructions.append(
+        f"Check that the draft prose is written in {doc_language.name} ({doc_language.native_name}) while code, commands, "
+        "paths, environment variables, package names, URLs and identifiers stay verbatim. Report a high-severity issue "
+        "if the prose is in a different language or mixes languages unintentionally."
+    )
 
     stages: list[dict[str, Any]] = []
     if not section:
@@ -514,10 +529,14 @@ def build_skill_plan(
     ]
     if task == "improve":
         constraints.append("Preserve accurate content from the existing document; do not discard sections that are already correct.")
+    constraints.append(lang_instruction)
 
     return {
         "doc_type": doc_type,
         "doc_type_label": doc_label,
+        "language": doc_language.code,
+        "language_name": doc_language.name,
+        "language_native_name": doc_language.native_name,
         "template": template["id"],
         "template_name": template["name"],
         "task": task,

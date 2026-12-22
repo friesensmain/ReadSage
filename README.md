@@ -9,6 +9,11 @@
   FastAPI + SQLite backend · React + TypeScript + Tailwind frontend · binds to <code>127.0.0.1</code> only
 </p>
 
+<p align="center">
+  <a href="https://github.com/friesensmain/ReadSage/actions/workflows/ci.yml"><img src="https://github.com/friesensmain/ReadSage/actions/workflows/ci.yml/badge.svg" alt="CI status" /></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license" /></a>
+</p>
+
 ---
 
 ReadSage imports a repository snapshot (ZIP, local folder, files, or GitHub), analyses it **statically**, lets a
@@ -33,6 +38,7 @@ fallback). Everything stays on your machine except the repository evidence you e
 - [Architecture](#architecture)
 - [Quick start](#quick-start)
 - [Configuration](#configuration)
+- [API overview](#api-overview)
 - [Using ReadSage](#using-readsage)
 - [AI providers, privacy and credentials](#ai-providers-privacy-and-credentials)
 - [Security model](#security-model)
@@ -66,6 +72,9 @@ fallback). Everything stays on your machine except the repository evidence you e
 ### Documentation Studio
 
 - **7 document types:** `readme`, `contributing`, `changelog`, `security`, `code_of_conduct`, `api`, `installation`.
+- **9 document languages:** the AI writes the document in English, Turkish, German, French, Spanish, Portuguese,
+  Italian, Polish or Dutch. Pick a default in Settings or override it for a single run in the Studio; improving or
+  regenerating a section of an existing document keeps that document's language unless you change it.
 - **12 README templates:** Minimal, Professional Open Source, Developer Tool, SaaS Product, CLI Application,
   API / Backend, Frontend Application, Python Package, JavaScript / TypeScript Package, Full-Stack Application,
   Library / SDK, Mobile Application.
@@ -88,8 +97,9 @@ fallback). Everything stays on your machine except the repository evidence you e
 - The planner selects specialists and composes **three sequential stages**: brief (JSON, recoverable) → draft
   (streamed Markdown, required) → review (JSON, recoverable), with an optional targeted revision only when the review
   reports high-severity issues. This is an honest sequential pipeline, **not** parallel autonomous agents.
-- The **AI Skill Engine** page shows the plan: selected specialists and why, stage objectives/instructions/evidence,
-  constraints, context facts and user exclusions. Planning itself is local and makes no AI call.
+- The **Skills** tab in the Studio (also reachable from the project workspace) shows the plan: selected specialists and
+  why, stage objectives/instructions/evidence, constraints, context facts and user exclusions. Planning itself is
+  local and makes no AI call.
 - Section regeneration reuses the relevant specialists and skips the brief stage.
 
 ### Documentation Auditor & static verification
@@ -125,19 +135,28 @@ fallback). Everything stays on your machine except the repository evidence you e
 
 ### History, Templates & Settings
 
-- **Generation History**: filter by project/document type, paginate, inspect content (rendered or raw Markdown),
-  executed stages, specialists, plan context and verification claims; restore as a new document version, delete,
-  export Markdown.
-- **Templates gallery**: live rendered preview (sanitised), section structure, optional/excluded sections, badge
-  placement, table-of-contents policy, examples, conventions, and *Use this template*.
-- **Settings**: excluded paths (validated relative paths), max AI files / characters per file, default template,
-  runtime details (data dir, binding, credential backend, version), privacy posture from the backend, **backup**
-  (JSON, never contains API keys or GitHub tokens), **restore**, and **reset** guarded by typing `DELETE`.
+- **Generation History** (Studio → History tab): filter by project/document type, paginate, inspect content (rendered
+  or raw Markdown), executed stages, specialists, plan context and verification claims; restore as a new document
+  version, delete, export Markdown.
+- **Templates** (Studio → Templates tab): live rendered preview (sanitised), section structure, optional/excluded
+  sections, badge placement, table-of-contents policy, examples, conventions, and *Use this template*.
+- **Settings**: **Appearance & language** (4 color themes and 9 interface languages), generation preferences (excluded
+  paths, max AI files / characters per file, default template, default document language), runtime details (data dir,
+  binding, credential backend, version), privacy posture from the backend, **backup** (JSON, never contains API keys
+  or GitHub tokens), **restore**, and **reset** guarded by typing `DELETE`.
 
 ### Interface
 
-- Dark/light theme, collapsible sidebar, **command palette** (`Ctrl/Cmd+K`), keyboard shortcuts, responsive layout,
-  toast notifications, empty/error/loading states, and honest notices wherever behaviour is heuristic or unavailable.
+- **Six-destination sidebar:** Dashboard, Projects, Studio, Auditor, Connections (AI Providers + GitHub tabs) and
+  Settings. Repository Explorer opens from the project workspace; History, Skills and Templates are tabs inside
+  Studio. Legacy URLs redirect to the matching tab.
+- **9 interface languages:** English, Türkçe, Deutsch, Français, Español, Português, Italiano, Polski and Nederlands.
+  The first visit follows the browser language (falling back to English); the choice is saved per browser and can be
+  changed instantly in Settings. Menus, forms, toasts, empty states and error messages are translated.
+- **4 color themes:** Navy (default), Black, White and Dark red — applied instantly from Settings → Appearance.
+- Collapsible sidebar, **command palette** (`Ctrl/Cmd+K`, including a theme-cycle action), keyboard shortcuts,
+  responsive layout, toast notifications, empty/error/loading states, and honest notices wherever behaviour is
+  heuristic or unavailable.
 
 ---
 
@@ -248,9 +267,9 @@ API docs (OpenAPI/Swagger) are available at http://127.0.0.1:8765/docs when the 
    `frontend/e2e/fixtures/sample-python-api.zip` with `python scripts/make_sample_zip.py` or upload the folder/files).
 2. Without an AI key you can already: explore files, analyse the repository, inspect the skill plan, run the
    Auditor on pasted Markdown, browse templates, manage backups and review history.
-3. To generate documents: **AI Providers → Configure** a provider with your API key, test it, pick a model and mark it
-   as default (or set a project default). Then open **Documentation Studio → Plan → Generate → review transmission →
-   confirm**.
+3. To generate documents: **Connections → AI Providers → Configure** a provider with your API key, test it, pick a
+   model and mark it as default (or set a project default). Then open **Studio → Plan → Generate → review
+   transmission → confirm**. Pick the document language next to the template (it defaults to your saved preference).
 
 ---
 
@@ -274,7 +293,31 @@ All runtime settings use the `READSAGE_` prefix and can be set as environment va
 | `READSAGE_MAX_FILE_BYTES_FOR_AI` | `60000` | Default per-file character/byte budget for evidence |
 
 Per-user preferences are stored in the database and edited in **Settings**: `excluded_paths`, `ai_max_files`,
-`ai_max_file_chars`, `default_template`.
+`ai_max_file_chars`, `default_template`, `default_doc_language`.
+
+---
+
+## API overview
+
+Every endpoint is served under `http://127.0.0.1:8765/api`. Interactive OpenAPI docs are at
+[http://127.0.0.1:8765/docs](http://127.0.0.1:8765/docs) and the schema at `/openapi.json`. Errors use a structured
+JSON envelope with a stable `code`; state-changing requests are protected by the origin guard.
+
+| Area | Endpoints |
+| --- | --- |
+| Meta | `GET /api/health`, `GET /api/catalog/stats`, `GET /api/doc-types`, `GET /api/languages`, `GET /api/templates`, `GET /api/templates/{template_id}` |
+| Projects | `POST /api/projects/import`, `POST /api/projects/github`, `GET /api/projects`, `GET/PATCH/DELETE /api/projects/{project_id}`, `GET /api/projects/{project_id}/tree`, `GET /api/projects/{project_id}/file`, `POST /api/projects/{project_id}/analyze`, `GET /api/projects/{project_id}/analysis`, `GET /api/projects/{project_id}/documents` |
+| Planning & generation | `POST /api/projects/{project_id}/skills/plan`, `POST /api/projects/{project_id}/generate/preview`, `POST /api/projects/{project_id}/generate`, `POST /api/projects/{project_id}/generate/stream` (SSE), `POST /api/projects/{project_id}/improve`, `POST /api/projects/{project_id}/regenerate-section` |
+| Verification & audit | `POST /api/projects/{project_id}/verify`, `POST /api/projects/{project_id}/audit`, `GET /api/projects/{project_id}/audits` |
+| Documents | `GET/PUT/DELETE /api/documents/{document_id}`, `GET /api/documents/{document_id}/versions/{version_id}`, `POST /api/documents/{document_id}/versions/{version_id}/restore`, `POST /api/documents/{document_id}/save-to-project`, `GET /api/documents/{document_id}/download` |
+| History | `GET /api/history`, `GET/DELETE /api/history/{generation_id}`, `POST /api/history/{generation_id}/restore`, `GET /api/history/{generation_id}/export` |
+| Providers | `GET/POST /api/providers`, `PATCH/DELETE /api/providers/{provider}`, `DELETE /api/providers/{provider}/key`, `POST /api/providers/{provider}/test`, `GET /api/providers/{provider}/models` |
+| GitHub | `GET /api/github/status`, `POST /api/github/connect`, `POST /api/github/device/start`, `POST /api/github/device/poll`, `POST /api/github/disconnect`, `GET /api/github/repositories`, `GET /api/github/repos/{owner}/{repo}`, `GET /api/github/repos/{owner}/{repo}/branches`, `POST /api/github/push-preview`, `POST /api/github/push` |
+| Settings | `GET/PATCH /api/settings`, `GET /api/settings/backup`, `POST /api/settings/restore`, `POST /api/settings/reset` |
+
+Plan, preview, generate, improve and regenerate-section requests accept an optional `language` code (`en`, `tr`,
+`de`, `fr`, `es`, `pt`, `it`, `pl`, `nl`). When omitted, new documents use `default_doc_language` from settings and
+edits to an existing document keep that document's language.
 
 ---
 
@@ -285,10 +328,11 @@ Per-user preferences are stored in the database and edited in **Settings**: `exc
 1. **Import** — dashboard → *Import project* → ZIP / Folder / Files / GitHub; optional custom project name.
 2. **Analyse** — automatic on import; re-run from the project workspace. Inspect the detected stack, env vars, scripts,
    routes, docs, secrets and prompt-injection flags.
-3. **Explore** — Repository Explorer for read-only source inspection.
-4. **Plan** — Studio *Plan* (or the AI Skill Engine page) to see specialists, sequential stages and constraints.
-5. **Preview evidence** — Studio *Generate* opens the transmission preview. Check the provider, model, files,
-   characters, redactions, excluded paths and stages, then tick the confirmation box.
+3. **Explore** — Repository Explorer (opened from the project workspace) for read-only source inspection.
+4. **Plan** — Studio *Plan* (or the Studio **Skills** tab) to see specialists, sequential stages, constraints and the
+   document language.
+5. **Preview evidence** — Studio *Generate* opens the transmission preview. Check the provider, model, document
+   language, files, characters, redactions, excluded paths and stages, then tick the confirmation box.
 6. **Generate** — streamed sequential pipeline with per-stage progress; on completion the document is saved as a new
    version and recorded in History. Without a configured provider the backend refuses cleanly (`409`,
    `details.action = configure_provider`) and nothing is sent.
@@ -383,7 +427,7 @@ See [SECURITY.md](SECURITY.md) and [docs/SECURITY.md](docs/SECURITY.md) for the 
 ## Testing
 
 All commands below were **actually run** in the build environment (Windows, Python 3.11 virtualenv, Node/npm with the
-versions in `frontend/package-lock.json`) on **2026-12-19**.
+versions in `frontend/package-lock.json`) on **2026-12-22**.
 
 ### Backend
 
@@ -396,15 +440,16 @@ cd backend
 
 | Check | Result |
 | --- | --- |
-| `pytest -q` | **173 passed**, 1 warning (Starlette `TestClient`/`httpx` deprecation from FastAPI) |
+| `pytest -q` | **183 passed**, 1 warning (Starlette `TestClient`/`httpx` deprecation from FastAPI) |
 | `ruff check app tests` | **All checks passed** |
-| `mypy app --ignore-missing-imports` | **Success: no issues found in 62 source files** |
+| `mypy app --ignore-missing-imports` | **Success: no issues found in 63 source files** |
 
 Backend tests cover security (origin guard, ZIP traversal, path safety, Markdown/log redaction), imports, provider
 adapters (request shapes, streaming, model discovery, error mapping via `httpx.MockTransport`), the Dynamic Skill
 Engine, static verification, the auditor, the full generation flow with a fake adapter (brief → draft → review,
-revision, section regeneration, improve), GitHub (PAT, device flow, push preview/push rules), backup/restore/reset,
-settings and history.
+revision, section regeneration, improve), document-language planning/preview/generation/improve/regeneration and the
+`/api/languages` catalog, GitHub (PAT, device flow, push preview/push rules), backup/restore/reset, settings and
+history.
 
 ### Frontend
 
@@ -420,15 +465,17 @@ npm run build                  # tsc -b && vite build
 | --- | --- |
 | TypeScript (`tsc -b`) | **clean** |
 | ESLint | **0 errors, 0 warnings** |
-| Vitest | **7 files, 32 tests passed** |
+| Vitest | **9 files, 52 tests passed** |
 | Vite production build | **built** (`frontend/dist`); warning: Monaco chunk ≈ 3.35 MB (862 kB gzip), separate lazy-friendly chunk |
 
 Frontend tests (Vitest + Testing Library, jsdom) cover: Markdown parsing/section/reorder/diff helpers; Markdown preview
 sanitisation (scripts, event handlers, `javascript:` URLs, GFM tables); the API client (errors, network failures, SSE
 parsing across chunks); the Providers page (masked key only, live test, configure via JSON body, error state); the
 Studio flow (transmission preview → confirmation required → SSE stream → rendered result; missing-provider error;
-skill plan); the Projects import flow (dialog tabs, GitHub import request/error, list rendering); and History
-(list, detail tabs, restore, error/empty states).
+skill plan); the Projects import flow (dialog tabs, GitHub import request/error, list rendering); History
+(list, detail tabs, restore, error/empty states); the Settings page (theme switching, default document language,
+interface language switching with persistence); and the i18n runtime (key parity and placeholder parity across all
+9 languages, interpolation, fallback, theme/language store mapping).
 
 ### Live smoke test against the real backend + production build
 
@@ -455,11 +502,11 @@ npm run build
 npx playwright test
 ```
 
-Result: **1 test passed** (≈33 s) against the real FastAPI backend serving `frontend/dist` with an isolated data
+Result: **1 test passed** (≈18 s) against the real FastAPI backend serving `frontend/dist` with an isolated data
 directory: dashboard, ZIP import through the dialog, auto-analysis, re-analysis, Explorer tree + locally bundled Monaco
 (worker requested from `/assets`, no CDN), Studio skill plan and clean no-provider error, Auditor on pasted Markdown,
-empty History, Providers list, Templates live preview, Settings persistence across reload, theme toggle, and command
-palette navigation — with zero uncaught page errors.
+empty History (Studio → History tab), Connections → AI Providers, Templates live preview, Settings persistence across
+reload, theme switching (White → Navy), and command palette navigation — with zero uncaught page errors.
 
 > Environment note: `npx playwright install chromium` for the installed Playwright version (1.66.1) was not run here
 > because no matching browser build was cached. The test was executed by pointing `PLAYWRIGHT_CHROMIUM_EXECUTABLE` at
@@ -485,11 +532,11 @@ palette navigation — with zero uncaught page errors.
 ReadSage/
 ├─ backend/
 │  ├─ app/
-│  │  ├─ api/routes/        health, projects, documents, history, providers, github, settings
+│  │  ├─ api/routes/        health (+ catalog, templates, languages), projects, documents, history, providers, github, settings
 │  │  ├─ auditor/           evidence-based heuristics, categories, findings, disclaimer
 │  │  ├─ core/              config, errors, logging/redaction, security helpers
 │  │  ├─ database/          SQLAlchemy engine/session/base
-│  │  ├─ documentation/     7 doc-type definitions, 12 README templates, generator/orchestrator helpers
+│  │  ├─ documentation/     7 doc-type definitions, 12 README templates, output languages, generator/orchestrator helpers
 │  │  ├─ github/            REST client, OAuth device flow, service
 │  │  ├─ models/            Project, ProjectFile, Document, DocumentVersion, Generation, AuditRun, ProviderConfig, AppSetting…
 │  │  ├─ providers/         base adapter + OpenRouter, DeepSeek, OpenAI, Gemini, Anthropic
@@ -500,18 +547,19 @@ ReadSage/
 │  │  ├─ verification/      static commands/paths/claims verifier
 │  │  └─ main.py            FastAPI app, origin guard, security headers, SPA serving
 │  ├─ alembic/              migration environment + 0001_initial
-│  ├─ tests/                pytest suite (173 tests)
+│  ├─ tests/                pytest suite (183 tests)
 │  ├─ pyproject.toml · requirements.txt · alembic.ini
 ├─ frontend/
 │  ├─ src/
 │  │  ├─ app/               router, query client, root
 │  │  ├─ components/ui/     button, badge, card, dialog, input/select/textarea/switch, tabs, feedback/toaster…
-│  │  ├─ components/layout/ AppShell (sidebar, theme, shortcuts) + command palette
+│  │  ├─ components/layout/ AppShell (sidebar, status bar, shortcuts) + command palette
 │  │  ├─ components/shared/ MarkdownPreview, CodeEditor (Monaco), DiffView, StatusBadge, ProjectPicker, StatCard
-│  │  ├─ hooks/             TanStack Query hooks; toast, theme sync, shortcuts and debounce helpers
+│  │  ├─ hooks/             TanStack Query hooks; toast, theme/language sync, shortcuts and debounce helpers
+│  │  ├─ i18n/              9 interface languages: en fragments + 8 locale JSON files, translate/useTranslation
 │  │  ├─ lib/               api client (incl. SSE), markdown helpers, Monaco local setup, utils
-│  │  ├─ pages/             12 feature pages + tests
-│  │  ├─ stores/            Zustand UI store (theme, sidebar, toasts, active project)
+│  │  ├─ pages/             feature pages (incl. Connections) + tests
+│  │  ├─ stores/            Zustand UI store (theme, language, sidebar, toasts, active project)
 │  │  ├─ test/              Vitest setup, fixtures, render/mock helpers
 │  │  └─ types/             shared TypeScript interfaces
 │  ├─ e2e/                  Playwright spec, server launcher, generated ZIP fixture
@@ -549,7 +597,13 @@ ReadSage/
   missing and skips unusable records.
 - **Monaco bundle size.** Monaco is bundled locally (no CDN) with editor/JSON/TypeScript workers; the monaco chunk is
   large (~3.35 MB minified, ~862 kB gzipped), which is a deliberate trade-off for offline operation.
-- **No committed git history.** This workspace was delivered as files without initializing a git repository.
+- **Interface translations are static dictionaries.** All 9 UI languages are bundled with the app
+  (`frontend/src/i18n/locales/`); a missing key falls back to English and the test suite checks key parity and
+  placeholder integrity. The 8 non-English dictionaries were produced with machine translation and then given
+  hand-written overrides for navigation, buttons, themes and verification statuses; native-speaker review is welcome
+  (issues/PRs against `frontend/src/i18n/locales/<code>.json`). Generated documents are written by the selected AI
+  model, so non-English quality depends on that model's language ability. Static verification and audit checks remain
+  language-agnostic heuristics.
 - **E2E environment quirk.** The Playwright run used a preinstalled Chromium build via `PLAYWRIGHT_CHROMIUM_EXECUTABLE`
   because the browser revision matching Playwright 1.66.1 was not downloaded here (see [Testing](#testing)).
 - **No live AI keys are stored.** Fresh data directories start with zero configured providers; the UI clearly reports

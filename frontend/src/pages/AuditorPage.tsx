@@ -28,11 +28,20 @@ import { MarkdownPreview } from '@/components/shared/MarkdownPreview';
 import { StatusBadge, SeverityBadge } from '@/components/shared/StatusBadge';
 import { copyToClipboard, downloadText, formatNumber, timeAgo, truncate } from '@/lib/utils';
 import { toast, toastError } from '@/stores/ui';
+import { useTranslation, type TranslationKey } from '@/i18n';
 import type { AuditFinding, AuditResult, DocType, GenerationResult, VerificationStatus } from '@/types';
 
 const SEVERITIES = ['all', 'error', 'warning', 'info'] as const;
 
+const SEVERITY_LABEL_KEYS: Record<(typeof SEVERITIES)[number], TranslationKey> = {
+  all: 'auditor.severity.all',
+  error: 'auditor.severity.error',
+  warning: 'auditor.severity.warning',
+  info: 'auditor.severity.info',
+};
+
 export function AuditorPage() {
+  const { t } = useTranslation();
   const { projectId, project, isLoading: projectsLoading } = useActiveProject();
   const docTypes = useDocTypesQuery();
   const templates = useTemplatesQuery();
@@ -89,12 +98,16 @@ export function AuditorPage() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.audits(projectId ?? '') });
       void queryClient.invalidateQueries({ queryKey: queryKeys.project(projectId ?? '') });
       toast({
-        title: `Audit complete · ${Math.round(data.audit.score)} / 100`,
-        description: `${data.audit.summary.errors} errors · ${data.audit.summary.warnings} warnings · ${data.audit.summary.recommendations} recommendations`,
+        title: t('auditor.toast.auditComplete', { score: Math.round(data.audit.score) }),
+        description: t('auditor.summaryCounts', {
+          errors: data.audit.summary.errors,
+          warnings: data.audit.summary.warnings,
+          recommendations: data.audit.summary.recommendations,
+        }),
         variant: data.audit.summary.errors ? 'warning' : 'success',
       });
     },
-    onError: (error) => toastError(error, 'Audit failed'),
+    onError: (error) => toastError(error, t('auditor.toast.auditFailed')),
   });
 
   const improveMutation = useMutation({
@@ -110,9 +123,13 @@ export function AuditorPage() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.projectDocuments(projectId ?? '') });
       void queryClient.invalidateQueries({ queryKey: queryKeys.projects });
       void queryClient.invalidateQueries({ queryKey: queryKeys.stats });
-      toast({ title: 'Improved draft generated', description: `${data.result.filename} · v${data.result.document_version}`, variant: 'success' });
+      toast({
+        title: t('auditor.toast.improvedTitle'),
+        description: t('auditor.toast.improvedDescription', { filename: data.result.filename, version: data.result.document_version }),
+        variant: 'success',
+      });
     },
-    onError: (error) => toastError(error, 'Could not improve the draft'),
+    onError: (error) => toastError(error, t('auditor.toast.improveFailed')),
   });
 
   const findings = useMemo(() => {
@@ -131,22 +148,22 @@ export function AuditorPage() {
     <div className="pb-10">
       <PageHeader
         icon={ShieldCheck}
-        title="Documentation Auditor"
-        description="Evidence-based scoring across structure, accuracy, completeness, commands and safety. A score is a heuristic signal, not a guarantee."
+        title={t('auditor.title')}
+        description={t('auditor.description')}
         actions={
           <>
             <ProjectPicker compact />
             <Button size="sm" onClick={() => auditMutation.mutate()} loading={auditMutation.isPending} disabled={!projectId || !content.trim()}>
-              <ClipboardCheck /> Run audit
+              <ClipboardCheck /> {t('auditor.runAudit')}
             </Button>
           </>
         }
       />
 
       <div className="space-y-4 px-6 py-4">
-        {projectsLoading && <LoadingBlock label="Loading projects…" />}
+        {projectsLoading && <LoadingBlock label={t('common.loadingProjects')} />}
         {!projectsLoading && !projectId && (
-          <EmptyState icon={ShieldCheck} title="No project selected" description="Import a repository, then audit a generated or pasted document against its evidence." />
+          <EmptyState icon={ShieldCheck} title={t('auditor.noProjectTitle')} description={t('auditor.noProjectDescription')} />
         )}
 
         {projectId && (
@@ -154,7 +171,7 @@ export function AuditorPage() {
             <Card>
               <CardContent className="grid gap-3 px-4 py-3 md:grid-cols-2 xl:grid-cols-4">
                 <div className="space-y-1">
-                  <Label htmlFor="audit-document">Saved document</Label>
+                  <Label htmlFor="audit-document">{t('auditor.savedDocument')}</Label>
                   <Select
                     id="audit-document"
                     value={documentId}
@@ -164,16 +181,16 @@ export function AuditorPage() {
                       if (!e.target.value) setContent('');
                     }}
                   >
-                    <option value="">Paste or type content below</option>
+                    <option value="">{t('auditor.pasteOption')}</option>
                     {documents.map((doc) => (
                       <option key={doc.id} value={doc.id}>
-                        {doc.filename} · v{doc.version}
+                        {t('auditor.documentOption', { filename: doc.filename, version: doc.version })}
                       </option>
                     ))}
                   </Select>
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="audit-doc-type">Document type</Label>
+                  <Label htmlFor="audit-doc-type">{t('auditor.docType')}</Label>
                   <Select
                     id="audit-doc-type"
                     value={docType}
@@ -190,9 +207,9 @@ export function AuditorPage() {
                   </Select>
                 </div>
                 <div className="space-y-1">
-                  <Label htmlFor="audit-template">Template</Label>
+                  <Label htmlFor="audit-template">{t('auditor.template')}</Label>
                   <Select id="audit-template" value={template} onChange={(e) => setTemplate(e.target.value)}>
-                    <option value="">Auto / none</option>
+                    <option value="">{t('auditor.templateAuto')}</option>
                     {(templates.data?.templates ?? []).map((item) => (
                       <option key={item.id} value={item.id}>
                         {item.name}
@@ -208,14 +225,17 @@ export function AuditorPage() {
                     disabled={!documentId}
                     loading={documentQuery.isFetching}
                   >
-                    <RefreshCw /> Reload saved content
+                    <RefreshCw /> {t('auditor.reloadSaved')}
                   </Button>
                 </div>
                 <div className="space-y-1 md:col-span-2 xl:col-span-4">
                   <div className="flex items-center justify-between">
-                    <Label htmlFor="audit-content">Markdown to audit</Label>
+                    <Label htmlFor="audit-content">{t('auditor.markdownToAudit')}</Label>
                     <span className="text-[10.5px] text-muted-foreground">
-                      {formatNumber(content.length)} chars · {formatNumber(content.trim().split(/\s+/).filter(Boolean).length)} words
+                      {t('auditor.stats', {
+                        chars: formatNumber(content.length),
+                        words: formatNumber(content.trim().split(/\s+/).filter(Boolean).length),
+                      })}
                     </span>
                   </div>
                   <Textarea
@@ -226,14 +246,14 @@ export function AuditorPage() {
                       setAudit(null);
                     }}
                     rows={9}
-                    placeholder="Select a saved document above, or paste Markdown here…"
+                    placeholder={t('auditor.contentPlaceholder')}
                     className="font-mono text-[11.5px]"
                   />
                 </div>
               </CardContent>
             </Card>
 
-            {auditMutation.isPending && <LoadingBlock label="Auditing structure, claims, commands and safety…" />}
+            {auditMutation.isPending && <LoadingBlock label={t('auditor.auditing')} />}
             {auditMutation.isError && <ErrorState message={(auditMutation.error as Error).message} onRetry={() => auditMutation.mutate()} />}
 
             {audit && (
@@ -241,37 +261,48 @@ export function AuditorPage() {
                 <div className="grid gap-4 lg:grid-cols-[260px_minmax(0,1fr)]">
                   <Card>
                     <CardContent className="flex flex-col items-center gap-3 px-4 py-5">
-                      <ScoreRing score={audit.score} size={110} label="Quality" />
+                      <ScoreRing score={audit.score} size={110} label={t('auditor.quality')} />
                       <div className="text-center">
-                        <p className="text-[12.5px] font-medium">{audit.summary.total} findings</p>
+                        <p className="text-[12.5px] font-medium">{t('auditor.findingsCount', { count: audit.summary.total })}</p>
                         <p className="text-[11px] text-muted-foreground">
-                          {audit.summary.errors} errors · {audit.summary.warnings} warnings · {audit.summary.recommendations} recommendations
+                          {t('auditor.summaryCounts', {
+                            errors: audit.summary.errors,
+                            warnings: audit.summary.warnings,
+                            recommendations: audit.summary.recommendations,
+                          })}
                         </p>
                       </div>
                       <div className="flex w-full flex-col gap-1.5">
                         <Button size="sm" onClick={() => improveMutation.mutate()} loading={improveMutation.isPending} disabled={!canImprove}>
-                          <Sparkles /> Improve with AI
+                          <Sparkles /> {t('auditor.improveWithAi')}
                         </Button>
-                        {!canImprove && <p className="text-center text-[10px] text-muted-foreground">Select a saved document to let AI improve it.</p>}
+                        {!canImprove && <p className="text-center text-[10px] text-muted-foreground">{t('auditor.improveHint')}</p>}
                       </div>
                       <div className="w-full border-t border-border pt-2 text-[10.5px] text-muted-foreground">
-                        Audited {timeAgo(audit.audited_at)} · {audit.doc_type}
-                        {audit.document_filename ? ` · ${audit.document_filename}` : ''}
+                        {audit.document_filename
+                          ? t('auditor.auditedWithFile', {
+                              time: timeAgo(audit.audited_at),
+                              docType: audit.doc_type,
+                              filename: audit.document_filename,
+                            })
+                          : t('auditor.audited', { time: timeAgo(audit.audited_at), docType: audit.doc_type })}
                       </div>
                     </CardContent>
                   </Card>
 
                   <Card>
                     <CardHeader>
-                      <CardTitle>Category scores</CardTitle>
-                      <CardDescription>Weighted by applicability to this document type.</CardDescription>
+                      <CardTitle>{t('auditor.categories.title')}</CardTitle>
+                      <CardDescription>{t('auditor.categories.description')}</CardDescription>
                     </CardHeader>
                     <CardContent className="grid gap-2 sm:grid-cols-2">
                       {audit.categories.map((cat) => (
                         <div key={cat.id} className={`rounded-md border px-3 py-2 ${cat.applicable ? 'border-border/70' : 'border-border/40 opacity-60'}`}>
                           <div className="flex items-center gap-2">
                             <p className="text-[11.5px] font-medium">{cat.name}</p>
-                            <span className="ml-auto font-mono text-[11px] tabular-nums">{cat.applicable ? Math.round(cat.score) : 'n/a'}</span>
+                            <span className="ml-auto font-mono text-[11px] tabular-nums">
+                              {cat.applicable ? Math.round(cat.score) : t('auditor.categories.notApplicable')}
+                            </span>
                           </div>
                           <div className="mt-1 h-1 overflow-hidden rounded-full bg-muted">
                             <div
@@ -280,7 +311,7 @@ export function AuditorPage() {
                             />
                           </div>
                           <p className="mt-1 text-[10.5px] text-muted-foreground">
-                            {cat.finding_count} findings · weight {cat.weight}
+                            {t('auditor.categories.findingCountWeight', { count: cat.finding_count, weight: cat.weight })}
                           </p>
                         </div>
                       ))}
@@ -291,8 +322,8 @@ export function AuditorPage() {
                 <Card>
                   <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
                     <div>
-                      <CardTitle>Findings</CardTitle>
-                      <CardDescription>Verified errors, potential issues and recommendations are labelled separately.</CardDescription>
+                      <CardTitle>{t('auditor.findings.title')}</CardTitle>
+                      <CardDescription>{t('auditor.findings.description')}</CardDescription>
                     </div>
                     <div className="flex flex-wrap items-center gap-2">
                       <div className="flex items-center gap-1.5">
@@ -300,12 +331,12 @@ export function AuditorPage() {
                         <Select value={severity} onChange={(e) => setSeverity(e.target.value as (typeof SEVERITIES)[number])} className="h-7 w-[110px] text-[11px]">
                           {SEVERITIES.map((s) => (
                             <option key={s} value={s}>
-                              {s === 'all' ? 'All severities' : s}
+                              {t(SEVERITY_LABEL_KEYS[s])}
                             </option>
                           ))}
                         </Select>
                         <Select value={category} onChange={(e) => setCategory(e.target.value)} className="h-7 w-[150px] text-[11px]">
-                          <option value="all">All categories</option>
+                          <option value="all">{t('auditor.allCategories')}</option>
                           {audit.categories.map((cat) => (
                             <option key={cat.id} value={cat.id}>
                               {cat.name}
@@ -316,7 +347,7 @@ export function AuditorPage() {
                     </div>
                   </CardHeader>
                   <CardContent>
-                    {findings.length === 0 && <p className="py-6 text-center text-[12px] text-muted-foreground">No findings match these filters.</p>}
+                    {findings.length === 0 && <p className="py-6 text-center text-[12px] text-muted-foreground">{t('auditor.findings.noMatches')}</p>}
                     <div className="space-y-2">
                       {findings.map((finding) => (
                         <FindingRow key={finding.id} finding={finding} />
@@ -328,8 +359,8 @@ export function AuditorPage() {
                 <div className="grid gap-4 xl:grid-cols-2">
                   <Card>
                     <CardHeader>
-                      <CardTitle>Claim verification</CardTitle>
-                      <CardDescription>Static checks against repository evidence.</CardDescription>
+                      <CardTitle>{t('auditor.verification.title')}</CardTitle>
+                      <CardDescription>{t('auditor.verification.description')}</CardDescription>
                     </CardHeader>
                     <CardContent>
                       <div className="mb-2 flex flex-wrap gap-1.5">
@@ -350,23 +381,22 @@ export function AuditorPage() {
                             <p className="mt-0.5 text-[10.5px] text-muted-foreground">{claim.evidence}</p>
                           </div>
                         ))}
-                        {audit.verification.claims.length === 0 && <p className="text-[11.5px] text-muted-foreground">No checkable claims were found.</p>}
+                        {audit.verification.claims.length === 0 && <p className="text-[11.5px] text-muted-foreground">{t('auditor.verification.empty')}</p>}
                       </div>
                     </CardContent>
                   </Card>
 
                   <Card>
                     <CardHeader>
-                      <CardTitle>Disclaimer</CardTitle>
-                      <CardDescription>Read this before acting on the score.</CardDescription>
+                      <CardTitle>{t('auditor.disclaimer.title')}</CardTitle>
+                      <CardDescription>{t('auditor.disclaimer.description')}</CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-2">
-                      <Alert variant="warning" title="Heuristic, evidence-limited audit">
+                      <Alert variant="warning" title={t('auditor.disclaimer.alertTitle')}>
                         {audit.disclaimer}
                       </Alert>
                       <p className="text-[11px] text-muted-foreground">
-                        ReadSage does not execute project commands, install dependencies or call live APIs. Claims that depend on runtime behaviour cannot be fully
-                        verified and are reported as unverified rather than assumed correct.
+                        {t('auditor.disclaimer.body')}
                       </p>
                       <div className="flex flex-wrap gap-2 pt-1">
                         <Button
@@ -374,16 +404,16 @@ export function AuditorPage() {
                           size="sm"
                           onClick={async () => {
                             const ok = await copyToClipboard(content);
-                            toast({ title: ok ? 'Markdown copied' : 'Could not copy', variant: ok ? 'success' : 'error' });
+                            toast({ title: ok ? t('auditor.toast.markdownCopied') : t('auditor.toast.copyFailed'), variant: ok ? 'success' : 'error' });
                           }}
                         >
-                          <Copy /> Copy content
+                          <Copy /> {t('auditor.copyContent')}
                         </Button>
                         <Button variant="outline" size="sm" onClick={() => downloadText(audit.document_filename ?? `${audit.doc_type}.md`, content)}>
-                          <Download /> Download
+                          <Download /> {t('auditor.download')}
                         </Button>
                         <LinkButton variant="outline" size="sm" to={`/studio?project=${projectId}&doc=${docType}`}>
-                          <Wand2 /> Open in Studio
+                          <Wand2 /> {t('auditor.openInStudio')}
                         </LinkButton>
                       </div>
                     </CardContent>
@@ -397,9 +427,9 @@ export function AuditorPage() {
                 <CardContent className="py-8">
                   <div className="mx-auto max-w-lg text-center">
                     <ShieldCheck className="mx-auto h-8 w-8 text-muted-foreground" />
-                    <p className="mt-2 text-[13px] font-medium">Ready to audit {project?.name ?? 'this project'}</p>
+                    <p className="mt-2 text-[13px] font-medium">{t('auditor.readyTitle', { name: project?.name ?? t('auditor.thisProject') })}</p>
                     <p className="mt-1 text-[11.5px] text-muted-foreground">
-                      Select a saved document or paste Markdown, then run the audit. Findings are classified as verified errors, potential issues or recommendations.
+                      {t('auditor.readyDescription')}
                     </p>
                   </div>
                 </CardContent>
@@ -412,26 +442,35 @@ export function AuditorPage() {
       <Dialog
         open={improvedOpen}
         onOpenChange={setImprovedOpen}
-        title="Improved draft"
-        description={improved ? `${improved.filename} · version ${improved.document_version} · ${improved.provider}/${improved.model}` : ''}
+        title={t('auditor.improved.title')}
+        description={
+          improved
+            ? t('auditor.improved.description', {
+                filename: improved.filename,
+                version: improved.document_version,
+                provider: improved.provider,
+                model: improved.model,
+              })
+            : ''
+        }
         size="xl"
         footer={
           <>
             <Button variant="outline" onClick={() => setImprovedOpen(false)}>
-              Close
+              {t('auditor.close')}
             </Button>
             <Button
               onClick={() => {
                 if (!improved) return;
                 const ok = copyToClipboard(improved.content);
-                void ok.then((copied) => toast({ title: copied ? 'Improved Markdown copied' : 'Could not copy', variant: copied ? 'success' : 'error' }));
+                void ok.then((copied) => toast({ title: copied ? t('auditor.toast.improvedCopied') : t('auditor.toast.copyFailed'), variant: copied ? 'success' : 'error' }));
               }}
             >
-              <Copy /> Copy Markdown
+              <Copy /> {t('auditor.copyMarkdown')}
             </Button>
             {improved && (
               <LinkButton to={`/studio?project=${projectId}&document=${improved.document_id}`} onClick={() => setImprovedOpen(false)}>
-                <Wand2 /> Open in Studio
+                <Wand2 /> {t('auditor.openInStudio')}
               </LinkButton>
             )}
           </>
@@ -448,7 +487,7 @@ export function AuditorPage() {
               ))}
             </div>
             {improved.warnings.length > 0 && (
-              <Alert variant="warning" title="Warnings">
+              <Alert variant="warning" title={t('auditor.improved.warnings')}>
                 <ul className="list-disc space-y-0.5 pl-4">
                   {improved.warnings.map((warning) => (
                     <li key={warning}>{warning}</li>

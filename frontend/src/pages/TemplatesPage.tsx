@@ -19,33 +19,41 @@ import { Badge } from '@/components/ui/badge';
 import { ErrorState, LoadingBlock } from '@/components/ui/feedback';
 import { MarkdownPreview } from '@/components/shared/MarkdownPreview';
 import { useUiStore } from '@/stores/ui';
+import { useTranslation, type TranslationKey } from '@/i18n';
 
-const SECTION_LABELS: Record<string, string> = {
-  title: 'Title',
-  description: 'Description',
-  badges: 'Badges',
-  screenshots: 'Screenshots',
-  features: 'Features',
-  tech_stack: 'Tech Stack',
-  architecture: 'Architecture',
-  requirements: 'Requirements',
-  installation: 'Installation',
-  configuration: 'Configuration',
-  env_vars: 'Environment Variables',
-  usage: 'Usage',
-  examples: 'Examples',
-  api: 'API Reference',
-  structure: 'Project Structure',
-  testing: 'Testing',
-  deployment: 'Deployment',
-  contributing: 'Contributing',
-  security: 'Security',
-  license: 'License',
-  acknowledgements: 'Acknowledgements',
-  toc: 'Table of Contents',
+const SECTION_LABEL_KEYS: Record<string, TranslationKey> = {
+  title: 'templates.section.title',
+  description: 'templates.section.description',
+  badges: 'templates.section.badges',
+  screenshots: 'templates.section.screenshots',
+  features: 'templates.section.features',
+  tech_stack: 'templates.section.techStack',
+  architecture: 'templates.section.architecture',
+  requirements: 'templates.section.requirements',
+  installation: 'templates.section.installation',
+  configuration: 'templates.section.configuration',
+  env_vars: 'templates.section.envVars',
+  usage: 'templates.section.usage',
+  examples: 'templates.section.examples',
+  api: 'templates.section.api',
+  structure: 'templates.section.structure',
+  testing: 'templates.section.testing',
+  deployment: 'templates.section.deployment',
+  contributing: 'templates.section.contributing',
+  security: 'templates.section.security',
+  license: 'templates.section.license',
+  acknowledgements: 'templates.section.acknowledgements',
+  toc: 'templates.section.toc',
 };
 
-export function TemplatesPage() {
+const TAB_LABEL_KEYS: Record<'preview' | 'structure' | 'conventions', TranslationKey> = {
+  preview: 'templates.tab.preview',
+  structure: 'templates.tab.structure',
+  conventions: 'templates.tab.conventions',
+};
+
+export function TemplatesPage({ embedded = false }: { embedded?: boolean } = {}) {
+  const { t } = useTranslation();
   const templates = useQuery({ queryKey: queryKeys.templates, queryFn: api.templates, staleTime: 5 * 60_000 });
   const { projectId } = useActiveProject();
   const setActiveProject = useUiStore((s) => s.setActiveProjectId);
@@ -62,23 +70,27 @@ export function TemplatesPage() {
     return list.filter((template) => `${template.name} ${template.tagline} ${template.best_for.join(' ')}`.toLowerCase().includes(q));
   }, [list, search]);
 
+  const sectionLabel = (section: string) => (SECTION_LABEL_KEYS[section] ? t(SECTION_LABEL_KEYS[section]) : section);
+
   return (
-    <div className="pb-10">
-      <PageHeader
-        icon={LayoutTemplate}
-        title="README Templates"
-        description="Twelve opinionated structures. Templates guide section order and emphasis; they never fabricate content that the repository cannot support."
-        actions={
-          projectId ? (
-            <LinkButton size="sm" to={`/studio?project=${projectId}&doc=readme${selected ? `&template=${selected.id}` : ''}`}>
-              <Wand2 /> Generate with {selected?.name ?? 'template'}
-            </LinkButton>
-          ) : undefined
-        }
-      />
+    <div className={embedded ? '' : 'pb-10'}>
+      {!embedded && (
+        <PageHeader
+          icon={LayoutTemplate}
+          title={t('templates.title')}
+          description={t('templates.description')}
+          actions={
+            projectId ? (
+              <LinkButton size="sm" to={`/studio?project=${projectId}&doc=readme${selected ? `&template=${selected.id}` : ''}`}>
+                <Wand2 /> {t('templates.generateWith', { name: selected?.name ?? t('templates.templateFallback') })}
+              </LinkButton>
+            ) : undefined
+          }
+        />
+      )}
 
       <div className="px-6 py-4">
-        {templates.isLoading && <LoadingBlock label="Loading templates…" />}
+        {templates.isLoading && <LoadingBlock label={t('templates.loading')} />}
         {templates.isError && <ErrorState message={(templates.error as Error).message} onRetry={() => void templates.refetch()} />}
 
         {templates.data && (
@@ -87,7 +99,7 @@ export function TemplatesPage() {
               <CardContent className="space-y-2 p-3">
                 <div className="relative">
                   <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                  <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search templates…" className="pl-8" />
+                  <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('templates.searchPlaceholder')} className="pl-8" />
                 </div>
                 <div className="space-y-1">
                   {filtered.map((template) => (
@@ -106,7 +118,9 @@ export function TemplatesPage() {
                       <p className="mt-0.5 line-clamp-2 text-[10.5px] text-muted-foreground">{template.tagline}</p>
                     </button>
                   ))}
-                  {filtered.length === 0 && <p className="py-4 text-center text-[11.5px] text-muted-foreground">No templates match “{search}”.</p>}
+                  {filtered.length === 0 && (
+                    <p className="py-4 text-center text-[11.5px] text-muted-foreground">{t('templates.noMatches', { search })}</p>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -132,10 +146,10 @@ export function TemplatesPage() {
                         to={`/studio?project=${projectId}&doc=readme&template=${selected.id}`}
                         onClick={() => setActiveProject(projectId)}
                       >
-                        <Sparkles /> Use this template
+                        <Sparkles /> {t('templates.useTemplate')}
                       </LinkButton>
                     ) : (
-                      <Badge variant="outline">Import a project to generate</Badge>
+                      <Badge variant="outline">{t('templates.importToGenerate')}</Badge>
                     )}
                   </CardHeader>
                   <CardContent>
@@ -149,26 +163,26 @@ export function TemplatesPage() {
                             tab === value ? 'bg-panel text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'
                           }`}
                         >
-                          {value === 'preview' ? 'Live preview' : value}
+                          {t(TAB_LABEL_KEYS[value])}
                         </button>
                       ))}
                     </div>
 
                     {tab === 'preview' && (
                       <div className="max-h-[60vh] overflow-y-auto rounded-md border border-border bg-panel px-5 py-4">
-                        <MarkdownPreview markdown={selected.preview_markdown ?? ''} emptyText="This template has no rendered preview." />
+                        <MarkdownPreview markdown={selected.preview_markdown ?? ''} emptyText={t('templates.noPreview')} />
                       </div>
                     )}
 
                     {tab === 'structure' && (
                       <div className="space-y-4">
                         <div>
-                          <p className="mono-label mb-1.5">Section order</p>
+                          <p className="mono-label mb-1.5">{t('templates.structure.sectionOrder')}</p>
                           <ol className="space-y-1">
                             {selected.structure.map((section, index) => (
                               <li key={`${section}-${index}`} className="flex items-center gap-2 rounded border border-border/60 px-2.5 py-1.5 text-[11.5px]">
                                 <span className="w-5 text-right font-mono text-[10px] text-muted-foreground">{index + 1}</span>
-                                <span className="font-medium">{SECTION_LABELS[section] ?? section}</span>
+                                <span className="font-medium">{sectionLabel(section)}</span>
                                 <code className="ml-auto font-mono text-[10px] text-muted-foreground">{section}</code>
                               </li>
                             ))}
@@ -176,39 +190,43 @@ export function TemplatesPage() {
                         </div>
                         <div className="grid gap-3 sm:grid-cols-2">
                           <div>
-                            <p className="mono-label mb-1">Optional sections</p>
-                            {selected.optional_sections.length === 0 && <p className="text-[11.5px] text-muted-foreground">None</p>}
+                            <p className="mono-label mb-1">{t('templates.structure.optionalSections')}</p>
+                            {selected.optional_sections.length === 0 && (
+                              <p className="text-[11.5px] text-muted-foreground">{t('templates.structure.none')}</p>
+                            )}
                             <div className="flex flex-wrap gap-1">
                               {selected.optional_sections.map((section) => (
                                 <Badge key={section} variant="outline" className="normal-case">
-                                  {SECTION_LABELS[section] ?? section}
+                                  {sectionLabel(section)}
                                 </Badge>
                               ))}
                             </div>
                           </div>
                           <div>
-                            <p className="mono-label mb-1">Excluded sections</p>
-                            {selected.excluded_sections.length === 0 && <p className="text-[11.5px] text-muted-foreground">None</p>}
+                            <p className="mono-label mb-1">{t('templates.structure.excludedSections')}</p>
+                            {selected.excluded_sections.length === 0 && (
+                              <p className="text-[11.5px] text-muted-foreground">{t('templates.structure.none')}</p>
+                            )}
                             <div className="flex flex-wrap gap-1">
                               {selected.excluded_sections.map((section) => (
                                 <Badge key={section} variant="danger" className="normal-case">
-                                  <MinusCircle className="h-2.5 w-2.5" /> {SECTION_LABELS[section] ?? section}
+                                  <MinusCircle className="h-2.5 w-2.5" /> {sectionLabel(section)}
                                 </Badge>
                               ))}
                             </div>
                           </div>
                         </div>
                         <div className="grid gap-2 sm:grid-cols-2">
-                          <Info label="Badge placement" value={selected.badge_placement} />
-                          <Info label="Table of contents" value={selected.toc} />
-                          <Info label="Examples" value={selected.examples} />
+                          <Info label={t('templates.structure.badgePlacement')} value={selected.badge_placement} />
+                          <Info label={t('templates.structure.toc')} value={selected.toc} />
+                          <Info label={t('templates.structure.examples')} value={selected.examples} />
                         </div>
                       </div>
                     )}
 
                     {tab === 'conventions' && (
                       <div className="space-y-3">
-                        <p className="mono-label">Template conventions</p>
+                        <p className="mono-label">{t('templates.conventions.title')}</p>
                         <ul className="space-y-1.5">
                           {selected.conventions.map((convention) => (
                             <li key={convention} className="flex items-start gap-2 text-[11.5px] text-muted-foreground">
@@ -218,12 +236,10 @@ export function TemplatesPage() {
                         </ul>
                         <div className="rounded-md border border-border/70 bg-muted/20 px-3 py-2 text-[11px] text-muted-foreground">
                           <p className="flex items-center gap-1.5 font-medium text-foreground">
-                            <Eye className="h-3.5 w-3.5" /> How templates are applied
+                            <Eye className="h-3.5 w-3.5" /> {t('templates.conventions.howApplied')}
                           </p>
                           <p className="mt-1">
-                            The planner orders sections according to this structure and passes the conventions to the draft stage. If the repository lacks evidence for a
-                            section, the model is instructed to omit it or mark it as not applicable rather than inventing details. Applying a template to an existing
-                            document only reorders sections; content is never silently dropped.
+                            {t('templates.conventions.description')}
                           </p>
                         </div>
                       </div>
@@ -233,8 +249,8 @@ export function TemplatesPage() {
 
                 <Card>
                   <CardHeader>
-                    <CardTitle>All templates</CardTitle>
-                    <CardDescription>Switch structures without losing the selected project.</CardDescription>
+                    <CardTitle>{t('templates.all.title')}</CardTitle>
+                    <CardDescription>{t('templates.all.description')}</CardDescription>
                   </CardHeader>
                   <CardContent>
                     <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">

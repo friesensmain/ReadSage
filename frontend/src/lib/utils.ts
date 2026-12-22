@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from 'clsx';
 import { twMerge } from 'tailwind-merge';
+import { t } from '@/i18n';
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
@@ -35,13 +36,13 @@ export function timeAgo(value: string | null | undefined): string {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '—';
   const seconds = Math.round((Date.now() - date.getTime()) / 1000);
-  if (seconds < 45) return 'just now';
+  if (seconds < 45) return t('time.justNow');
   const minutes = Math.round(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
+  if (minutes < 60) return t('time.minutesAgo', { count: minutes });
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
+  if (hours < 24) return t('time.hoursAgo', { count: hours });
   const days = Math.round(hours / 24);
-  if (days < 30) return `${days}d ago`;
+  if (days < 30) return t('time.daysAgo', { count: days });
   return date.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
@@ -101,13 +102,13 @@ export async function copyToClipboard(text: string): Promise<boolean> {
 export function statusLabel(status: string): string {
   switch (status) {
     case 'verified':
-      return 'Verified';
+      return t('status.verified');
     case 'partially_verified':
-      return 'Partially verified';
+      return t('status.partially_verified');
     case 'unverified':
-      return 'Unverified';
+      return t('status.unverified');
     case 'contradicted':
-      return 'Contradicted';
+      return t('status.contradicted');
     default:
       return status;
   }
@@ -136,13 +137,13 @@ export function fileLanguageFromPath(path: string): string {
 export function sourceTypeLabel(sourceType: string): string {
   switch (sourceType) {
     case 'github':
-      return 'GitHub';
+      return t('source.github');
     case 'zip':
-      return 'ZIP archive';
+      return t('source.zip');
     case 'folder':
-      return 'Local folder';
+      return t('source.folder');
     case 'files':
-      return 'Uploaded files';
+      return t('source.files');
     default:
       return sourceType;
   }

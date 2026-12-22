@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app import __version__
 from app.core.config import get_settings
 from app.database.session import get_db
+from app.documentation.languages import language_payload
 from app.documentation.sections import DOC_TYPE_ORDER, DOC_TYPES
 from app.documentation.templates import TEMPLATES, TEMPLATES_BY_ID, render_template_preview
 from app.github.service import github_connection_state
@@ -60,6 +61,12 @@ def get_template_detail(template_id: str) -> dict[str, Any]:
         raise NotFoundError(f"Template '{template_id}' does not exist.")
     template = TEMPLATES_BY_ID[template_id]
     return {**template, "preview_markdown": render_template_preview(template_id)}
+
+
+@router.get("/languages", summary="Supported document output languages")
+def list_languages() -> dict[str, Any]:
+    languages = language_payload()
+    return {"languages": languages, "count": len(languages)}
 
 
 @router.get("/doc-types", summary="Supported documentation types")

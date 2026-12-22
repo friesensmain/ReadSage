@@ -16,6 +16,7 @@ DEFAULTS: dict[str, Any] = {
     "ai_max_files": None,  # None -> derive from model context budget
     "ai_max_file_chars": None,
     "default_template": "professional-open-source",
+    "default_doc_language": "en",  # ISO 639-1 code for generated document prose
 }
 
 

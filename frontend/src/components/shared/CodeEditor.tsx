@@ -2,6 +2,7 @@ import { useMemo } from 'react';
 import Editor, { type BeforeMount, type OnMount } from '@monaco-editor/react';
 import { useUiStore } from '@/stores/ui';
 import { cn } from '@/lib/utils';
+import { useTranslation } from '@/i18n';
 
 let themesRegistered = false;
 
@@ -70,6 +71,7 @@ export function CodeEditor({
   'aria-label': ariaLabel,
 }: CodeEditorProps) {
   const theme = useUiStore((s) => s.theme);
+  const { t } = useTranslation();
   const options = useMemo(
     () => ({
       readOnly,
@@ -99,12 +101,12 @@ export function CodeEditor({
         height={height}
         language={language}
         value={value}
-        theme={theme === 'light' ? 'readsage-light' : 'readsage-dark'}
+        theme={theme === 'white' ? 'readsage-light' : 'readsage-dark'}
         beforeMount={beforeMount}
         onChange={(next) => onChange?.(next ?? '')}
         onMount={onMount}
         options={options}
-        loading={<div className="flex h-full items-center justify-center text-[12px] text-muted-foreground">Loading editor…</div>}
+        loading={<div className="flex h-full items-center justify-center text-[12px] text-muted-foreground">{t('common.loadingEditor')}</div>}
       />
     </div>
   );

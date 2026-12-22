@@ -1,4 +1,6 @@
 import { create } from 'zustand';
+import { resolveInitialLanguage, type LanguageCode } from '@/i18n/languages';
+import { translate } from '@/i18n/translate';
 
 export type ToastVariant = 'default' | 'success' | 'error' | 'warning' | 'info';
 
@@ -9,7 +11,17 @@ export interface Toast {
   variant: ToastVariant;
 }
 
-type Theme = 'dark' | 'light';
+/** Color themes selectable in Settings → Appearance. */
+export type Theme = 'navy' | 'black' | 'white' | 'darkred';
+
+export const THEME_IDS: Theme[] = ['navy', 'black', 'white', 'darkred'];
+
+export const DEFAULT_THEME: Theme = 'navy';
+
+const LEGACY_THEMES: Record<string, Theme> = {
+  dark: 'navy',
+  light: 'white',
+};
 
 function readStorage(key: string): string | null {
   try {
@@ -27,21 +39,37 @@ function writeStorage(key: string, value: string) {
   }
 }
 
+function normalizeTheme(value: string | null): Theme {
+  if (value && (THEME_IDS as string[]).includes(value)) return value as Theme;
+  if (value && LEGACY_THEMES[value]) return LEGACY_THEMES[value];
+  return DEFAULT_THEME;
+}
+
+/** Apply a theme to the document root. `white` is the only light theme. */
 function applyTheme(theme: Theme) {
   const root = document.documentElement;
-  root.classList.toggle('light', theme === 'light');
-  root.classList.toggle('dark', theme === 'dark');
-  root.style.colorScheme = theme;
+  for (const id of THEME_IDS) root.classList.toggle(`theme-${id}`, id === theme);
+  // Keep the generic dark/light classes for third-party styles and tests.
+  root.classList.toggle('light', theme === 'white');
+  root.classList.toggle('dark', theme !== 'white');
+  root.style.colorScheme = theme === 'white' ? 'light' : 'dark';
+  root.dataset.theme = theme;
+}
+
+function applyLanguage(language: LanguageCode) {
+  document.documentElement.lang = language;
 }
 
 interface UiState {
   theme: Theme;
+  language: LanguageCode;
   sidebarCollapsed: boolean;
   paletteOpen: boolean;
   activeProjectId: string | null;
   toasts: Toast[];
   setTheme: (theme: Theme) => void;
-  toggleTheme: () => void;
+  cycleTheme: () => void;
+  setLanguage: (language: LanguageCode) => void;
   toggleSidebar: () => void;
   setPaletteOpen: (open: boolean) => void;
   setActiveProjectId: (id: string | null) => void;
@@ -49,10 +77,19 @@ interface UiState {
   dismissToast: (id: string) => void;
 }
 
-const initialTheme = (readStorage('readsage.theme') as Theme | null) ?? 'dark';
+const initialTheme = normalizeTheme(readStorage('readsage.theme'));
+const initialLanguage = resolveInitialLanguage(readStorage('readsage.language'));
+
+// Apply persisted preferences as soon as the store module is evaluated so
+// there is no flash of the wrong theme or language.
+if (typeof document !== 'undefined') {
+  applyTheme(initialTheme);
+  applyLanguage(initialLanguage);
+}
 
 export const useUiStore = create<UiState>((set, get) => ({
   theme: initialTheme,
+  language: initialLanguage,
   sidebarCollapsed: readStorage('readsage.sidebar') === 'collapsed',
   paletteOpen: false,
   activeProjectId: readStorage('readsage.activeProject'),
@@ -62,9 +99,15 @@ export const useUiStore = create<UiState>((set, get) => ({
     applyTheme(theme);
     set({ theme });
   },
-  toggleTheme: () => {
-    const next: Theme = get().theme === 'dark' ? 'light' : 'dark';
+  cycleTheme: () => {
+    const index = THEME_IDS.indexOf(get().theme);
+    const next = THEME_IDS[(index + 1) % THEME_IDS.length];
     get().setTheme(next);
+  },
+  setLanguage: (language) => {
+    writeStorage('readsage.language', language);
+    applyLanguage(language);
+    set({ language });
   },
   toggleSidebar: () => {
     const next = !get().sidebarCollapsed;
@@ -103,9 +146,19 @@ export function toast(input: { title: string; description?: string; variant?: To
   return useUiStore.getState().pushToast({ variant: 'default', ...input });
 }
 
-export function toastError(error: unknown, fallbackTitle = 'Something went wrong') {
-  const message = error instanceof Error ? error.message : typeof error === 'string' ? error : 'Unexpected error';
-  return toast({ title: fallbackTitle, description: message, variant: 'error' });
+export function toastError(error: unknown, fallbackTitle?: string) {
+  const language = useUiStore.getState().language;
+  const message =
+    error instanceof Error
+      ? error.message
+      : typeof error === 'string'
+        ? error
+        : translate(language, 'common.unexpectedError');
+  return toast({
+    title: fallbackTitle ?? translate(language, 'common.somethingWentWrong'),
+    description: message,
+    variant: 'error',
+  });
 }
 
-export { applyTheme };
+export { applyTheme, applyLanguage };

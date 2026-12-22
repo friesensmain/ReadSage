@@ -17,10 +17,12 @@ from sqlalchemy.orm import Session
 from app.auditor.auditor import audit_findings_to_instructions
 from app.core.errors import ConflictError, NotFoundError, ProviderError
 from app.core.security import sanitize_markdown
+from app.documentation.languages import get_doc_language
 from app.documentation.sections import DOC_TYPES, README_SECTIONS
 from app.documentation.templates import get_template
 from app.models import Analysis, AuditRun, Document, DocumentVersion, Generation, Project
 from app.repository.importer import get_project_file_rows, project_files_dir
+from app.services.app_settings import get_app_settings, is_path_excluded
 from app.services.providers import resolve_for_request
 from app.skills.orchestrator import EventCallback, SkillOrchestrator
 from app.skills.planner import build_skill_plan
@@ -228,6 +230,23 @@ def _record_generation(
 # ---------------------------------------------------------------------------
 
 
+def _resolve_language(
+    language: str | None,
+    prefs: dict[str, Any],
+    *,
+    existing_doc: Document | None = None,
+    task: str = "generate",
+) -> str:
+    """Pick the output language: explicit request > existing doc (improve/section) > preference > English."""
+    if language:
+        return get_doc_language(language).code
+    if existing_doc is not None and task in {"improve", "section"}:
+        existing_lang = (existing_doc.metadata_ or {}).get("language")
+        if existing_lang:
+            return get_doc_language(str(existing_lang)).code
+    return get_doc_language(prefs.get("default_doc_language")).code
+
+
 def plan_for_project(
     db: Session,
     project: Project,
@@ -238,6 +257,7 @@ def plan_for_project(
     section: str | None = None,
     provider: str | None = None,
     model: str | None = None,
+    language: str | None = None,
 ) -> dict[str, Any]:
     if doc_type not in DOC_TYPES:
         raise NotFoundError(f"Unknown documentation type '{doc_type}'.")
@@ -245,6 +265,7 @@ def plan_for_project(
     existing = db.scalar(
         select(Document).where(Document.project_id == project.id, Document.filename == DOC_TYPES[doc_type]["filename"])
     )
+    resolved_language = _resolve_language(language, get_app_settings(db), existing_doc=existing, task=task)
     return build_skill_plan(
         analysis,
         doc_type=doc_type,
@@ -254,6 +275,7 @@ def plan_for_project(
         existing_document=existing is not None,
         provider=provider or project.default_provider,
         model=model or project.default_model,
+        language=resolved_language,
     )
 
 
@@ -268,6 +290,7 @@ async def run_generation(
     provider: str | None = None,
     model: str | None = None,
     audit_id: str | None = None,
+    language: str | None = None,
     on_event: EventCallback | None = None,
     stream: bool = False,
 ) -> dict[str, Any]:
@@ -280,6 +303,9 @@ async def run_generation(
     template_obj = get_template(template_id) if doc_type == "readme" else None
 
     existing_doc = db.scalar(select(Document).where(Document.project_id == project.id, Document.filename == filename))
+    prefs = get_app_settings(db)
+    resolved_language = _resolve_language(language, prefs, existing_doc=existing_doc, task=task)
+    doc_language = get_doc_language(resolved_language)
     existing_content: str | None = None
     if task == "improve":
         if existing_doc is None:
@@ -309,6 +335,7 @@ async def run_generation(
         existing_document=existing_doc is not None,
         provider=provider_key,
         model=resolved_model,
+        language=resolved_language,
     )
     if template_obj is not None and doc_type == "readme":
         plan["template"] = template_obj["id"]
@@ -327,9 +354,6 @@ async def run_generation(
     temperature = float(provider_settings.get("temperature") or 0.25)
     max_tokens = int(provider_settings.get("max_tokens") or 6000)
 
-    from app.services.app_settings import get_app_settings, is_path_excluded
-
-    prefs = get_app_settings(db)
     excluded_patterns = prefs.get("excluded_paths") or []
     if excluded_patterns:
         refs = plan.get("evidence_refs", [])
@@ -405,7 +429,12 @@ async def run_generation(
         provider=provider_key, model=resolved_model, plan=plan, result=result,
         verification=verification, status="completed", document_id=doc.id, analysis_meta=analysis_meta,
     )
-    doc.metadata_ = {**(doc.metadata_ or {}), "last_generation_id": gen.id, "verification": verification.get("summary", {})}
+    doc.metadata_ = {
+        **(doc.metadata_ or {}),
+        "last_generation_id": gen.id,
+        "verification": verification.get("summary", {}),
+        "language": doc_language.code,
+    }
     db.commit()
 
     return {
@@ -427,6 +456,8 @@ async def run_generation(
         "provider": provider_key,
         "task": task,
         "section": section,
+        "language": doc_language.code,
+        "language_name": doc_language.name,
         "template": plan.get("template"),
         "created_at": gen.created_at.isoformat() if gen.created_at else datetime.now(UTC).isoformat(),
         "evidence_paths": result.evidence_paths,

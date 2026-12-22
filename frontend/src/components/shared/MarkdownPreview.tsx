@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm';
 import rehypeSanitize from 'rehype-sanitize';
 import { markdownSanitizeSchema } from '@/lib/markdown';
 import { cn } from '@/lib/utils';
+import { useTranslation } from '@/i18n';
 
 /**
  * Renders Markdown produced by the AI or read from an imported repository.
@@ -12,14 +13,15 @@ import { cn } from '@/lib/utils';
 export const MarkdownPreview = memo(function MarkdownPreview({
   markdown,
   className,
-  emptyText = 'Nothing to preview yet.',
+  emptyText,
 }: {
   markdown: string;
   className?: string;
   emptyText?: string;
 }) {
+  const { t } = useTranslation();
   if (!markdown?.trim()) {
-    return <p className={cn('px-1 py-6 text-center text-[12.5px] text-muted-foreground', className)}>{emptyText}</p>;
+    return <p className={cn('px-1 py-6 text-center text-[12.5px] text-muted-foreground', className)}>{emptyText ?? t('common.nothingToPreview')}</p>;
   }
   return (
     <div className={cn('markdown-body', className)}>

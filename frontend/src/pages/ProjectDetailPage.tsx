@@ -29,11 +29,13 @@ import { Alert, EmptyState, ErrorState, LoadingBlock, Separator } from '@/compon
 import { KeyValue, StatCard } from '@/components/shared/StatCard';
 import { ScoreBadge } from '@/components/shared/StatusBadge';
 import { formatBytes, formatNumber, sourceTypeLabel, timeAgo, truncate } from '@/lib/utils';
+import { useTranslation } from '@/i18n';
 
 export function ProjectDetailPage() {
   const { projectId = '' } = useParams();
   const queryClient = useQueryClient();
   const setActiveProject = useUiStore((s) => s.setActiveProjectId);
+  const { t } = useTranslation();
 
   const projectQuery = useQuery({
     queryKey: queryKeys.project(projectId),
@@ -49,14 +51,14 @@ export function ProjectDetailPage() {
       void queryClient.invalidateQueries({ queryKey: queryKeys.projects });
       void queryClient.invalidateQueries({ queryKey: queryKeys.stats });
     },
-    onError: (error) => toastError(error, 'Analysis failed'),
+    onError: (error) => toastError(error, t('project.analysisFailed')),
   });
 
-  if (projectQuery.isLoading) return <LoadingBlock label="Loading project…" />;
+  if (projectQuery.isLoading) return <LoadingBlock label={t('project.loading')} />;
   if (projectQuery.isError) return <div className="p-6"><ErrorState message={(projectQuery.error as Error).message} onRetry={() => void projectQuery.refetch()} /></div>;
 
   const project = projectQuery.data?.project;
-  if (!project) return <div className="p-6"><ErrorState message="Project not found." /></div>;
+  if (!project) return <div className="p-6"><ErrorState message={t('project.notFound')} /></div>;
   const analysis = project.analysis;
 
   return (
@@ -64,11 +66,11 @@ export function ProjectDetailPage() {
       <PageHeader
         icon={FolderGit2}
         title={project.name}
-        description={project.description || analysis?.repo.description || 'No repository description detected.'}
+        description={project.description || analysis?.repo.description || t('project.noDescription')}
         actions={
           <>
             <Button variant="outline" size="sm" onClick={() => analyze.mutate()} loading={analyze.isPending}>
-              <RefreshCw /> {analysis ? 'Re-analyse' : 'Analyse repository'}
+              <RefreshCw /> {analysis ? t('project.actions.reAnalyse') : t('project.actions.analyseRepository')}
             </Button>
             <LinkButton
               size="sm"
@@ -76,10 +78,10 @@ export function ProjectDetailPage() {
               to="/explorer"
               onClick={() => setActiveProject(project.id)}
             >
-              <Search /> Explorer
+              <Search /> {t('project.actions.explorer')}
             </LinkButton>
             <LinkButton size="sm" to="/studio" onClick={() => setActiveProject(project.id)}>
-              <Wand2 /> Open Studio
+              <Wand2 /> {t('project.actions.openStudio')}
             </LinkButton>
           </>
         }
@@ -94,19 +96,19 @@ export function ProjectDetailPage() {
             </a>
           )}
           {project.source_branch && <Badge variant="outline">{project.source_branch}</Badge>}
-          <span>Imported {timeAgo(project.created_at)}</span>
-          {project.last_analyzed_at && <span>· Analysed {timeAgo(project.last_analyzed_at)}</span>}
+          <span>{t('project.meta.imported', { time: timeAgo(project.created_at) })}</span>
+          {project.last_analyzed_at && <span>· {t('project.meta.analysed', { time: timeAgo(project.last_analyzed_at) })}</span>}
         </div>
 
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-          <StatCard label="Files indexed" value={formatNumber(project.file_count)} icon={FileCode2} />
-          <StatCard label="Snapshot size" value={formatBytes(analysis?.repo.total_bytes ?? 0)} icon={Package} accent="accent" />
-          <StatCard label="Documents" value={formatNumber(project.document_count)} icon={FileText} accent="success" />
-          <StatCard label="Generations" value={formatNumber(project.generation_count)} icon={Sparkles} accent="warning" />
+          <StatCard label={t('project.stats.filesIndexed')} value={formatNumber(project.file_count)} icon={FileCode2} />
+          <StatCard label={t('project.stats.snapshotSize')} value={formatBytes(analysis?.repo.total_bytes ?? 0)} icon={Package} accent="accent" />
+          <StatCard label={t('project.stats.documents')} value={formatNumber(project.document_count)} icon={FileText} accent="success" />
+          <StatCard label={t('project.stats.generations')} value={formatNumber(project.generation_count)} icon={Sparkles} accent="warning" />
           <StatCard
-            label="Latest audit"
+            label={t('project.stats.latestAudit')}
             value={project.latest_audit_score !== null ? `${Math.round(project.latest_audit_score)} / 100` : '—'}
-            hint={project.latest_audit_at ? timeAgo(project.latest_audit_at) : 'Not audited yet'}
+            hint={project.latest_audit_at ? timeAgo(project.latest_audit_at) : t('project.stats.notAuditedYet')}
             icon={ShieldCheck}
           />
         </div>
@@ -114,11 +116,11 @@ export function ProjectDetailPage() {
         {!analysis && (
           <EmptyState
             icon={Activity}
-            title="This repository has not been analysed yet"
-            description="Analysis is fully static: ReadSage reads manifests, configuration, docs and source files. It never installs dependencies or runs repository code."
+            title={t('project.empty.title')}
+            description={t('project.empty.description')}
             action={
               <Button onClick={() => analyze.mutate()} loading={analyze.isPending}>
-                <PlayCircle /> Run static analysis
+                <PlayCircle /> {t('project.actions.runAnalysis')}
               </Button>
             }
           />
@@ -129,18 +131,22 @@ export function ProjectDetailPage() {
             <div className="grid gap-5 xl:grid-cols-3">
               <Card className="xl:col-span-2">
                 <CardHeader>
-                  <CardTitle>Detected stack</CardTitle>
-                  <CardDescription>{project.analysis_summary || 'Static evidence summary.'}</CardDescription>
+                  <CardTitle>{t('project.stack.title')}</CardTitle>
+                  <CardDescription>{project.analysis_summary || t('project.stack.fallbackSummary')}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-4">
                   <div className="space-y-2">
-                    {analysis.languages.length === 0 && <p className="text-[12px] text-muted-foreground">No language evidence found.</p>}
+                    {analysis.languages.length === 0 && <p className="text-[12px] text-muted-foreground">{t('project.stack.noLanguages')}</p>}
                     {analysis.languages.slice(0, 8).map((lang) => (
                       <div key={lang.name} className="space-y-1">
                         <div className="flex items-center justify-between text-[11.5px]">
                           <span className="font-medium">{lang.name}</span>
                           <span className="text-muted-foreground">
-                            {lang.percentage.toFixed(1)}% · {formatNumber(lang.files)} files · {formatBytes(lang.bytes)}
+                            {t('project.stack.languageStats', {
+                              percentage: lang.percentage.toFixed(1),
+                              files: formatNumber(lang.files),
+                              size: formatBytes(lang.bytes),
+                            })}
                           </span>
                         </div>
                         <div className="h-1.5 overflow-hidden rounded-full bg-muted">
@@ -169,47 +175,55 @@ export function ProjectDetailPage() {
                       </Badge>
                     ))}
                     {analysis.frameworks.length === 0 && analysis.package_managers.length === 0 && (
-                      <span className="text-[12px] text-muted-foreground">No framework or package manager evidence detected.</span>
+                      <span className="text-[12px] text-muted-foreground">{t('project.stack.noFrameworks')}</span>
                     )}
                   </div>
 
                   <div className="grid gap-x-6 gap-y-1 sm:grid-cols-2">
-                    <KeyValue label="Primary language" value={analysis.primary_language ?? '—'} />
-                    <KeyValue label="License" value={analysis.license ? `${analysis.license.name} (${analysis.license.spdx})` : 'Not detected'} />
-                    <KeyValue label="Tests" value={analysis.tests.frameworks.length ? analysis.tests.frameworks.join(', ') : 'Not detected'} />
-                    <KeyValue label="Test files" value={formatNumber(analysis.tests.file_count)} />
-                    <KeyValue label="CI" value={analysis.ci.providers.length ? analysis.ci.providers.join(', ') : 'Not detected'} />
-                    <KeyValue label="Docker" value={analysis.docker.has_docker ? analysis.docker.dockerfiles.concat(analysis.docker.compose_files).join(', ') || 'Yes' : 'Not detected'} />
-                    <KeyValue label="API" value={analysis.api.detected ? `${analysis.api.routes.length} routes` : 'Not detected'} />
-                    <KeyValue label="Entry points" value={analysis.entry_points.length ? truncate(analysis.entry_points.join(', '), 48) : '—'} />
+                    <KeyValue label={t('project.stack.primaryLanguage')} value={analysis.primary_language ?? '—'} />
+                    <KeyValue label={t('project.stack.license')} value={analysis.license ? `${analysis.license.name} (${analysis.license.spdx})` : t('project.common.notDetected')} />
+                    <KeyValue label={t('project.stack.tests')} value={analysis.tests.frameworks.length ? analysis.tests.frameworks.join(', ') : t('project.common.notDetected')} />
+                    <KeyValue label={t('project.stack.testFiles')} value={formatNumber(analysis.tests.file_count)} />
+                    <KeyValue label={t('project.stack.ci')} value={analysis.ci.providers.length ? analysis.ci.providers.join(', ') : t('project.common.notDetected')} />
+                    <KeyValue
+                      label={t('project.stack.docker')}
+                      value={
+                        analysis.docker.has_docker
+                          ? analysis.docker.dockerfiles.concat(analysis.docker.compose_files).join(', ') || t('project.common.yes')
+                          : t('project.common.notDetected')
+                      }
+                    />
+                    <KeyValue label={t('project.stack.api')} value={analysis.api.detected ? t('project.stack.routesCount', { count: analysis.api.routes.length }) : t('project.common.notDetected')} />
+                    <KeyValue label={t('project.stack.entryPoints')} value={analysis.entry_points.length ? truncate(analysis.entry_points.join(', '), 48) : '—'} />
                   </div>
                 </CardContent>
               </Card>
 
               <Card>
                 <CardHeader>
-                  <CardTitle>Evidence & safety</CardTitle>
-                  <CardDescription>What ReadSage found and deliberately excluded.</CardDescription>
+                  <CardTitle>{t('project.evidence.title')}</CardTitle>
+                  <CardDescription>{t('project.evidence.description')}</CardDescription>
                 </CardHeader>
                 <CardContent className="space-y-2">
-                  <KeyValue label="Git metadata" value={analysis.repo.has_git ? 'Present (not executed)' : 'None'} />
-                  <KeyValue label="Secrets redacted" value={formatNumber(analysis.secrets.redacted_count)} />
-                  <KeyValue label="Files with secrets" value={analysis.secrets.files_with_secrets.length ? truncate(analysis.secrets.files_with_secrets.join(', '), 60) : 'None'} />
-                  <KeyValue label="Prompt-injection flags" value={formatNumber(analysis.prompt_injection_flags.length)} />
-                  <KeyValue label="Env examples" value={analysis.env.examples.join(', ') || 'None'} />
-                  <KeyValue label="Env variables" value={formatNumber(analysis.env.variables.length)} />
-                  <KeyValue label="Documentation files" value={formatNumber(analysis.docs.files.length)} />
-                  <KeyValue label="README" value={analysis.docs.readme ? `${analysis.docs.readme.path} · ${formatNumber(analysis.docs.readme.line_count)} lines` : 'Not detected'} />
+                  <KeyValue label={t('project.evidence.gitMetadata')} value={analysis.repo.has_git ? t('project.evidence.gitPresent') : t('project.common.none')} />
+                  <KeyValue label={t('project.evidence.secretsRedacted')} value={formatNumber(analysis.secrets.redacted_count)} />
+                  <KeyValue label={t('project.evidence.filesWithSecrets')} value={analysis.secrets.files_with_secrets.length ? truncate(analysis.secrets.files_with_secrets.join(', '), 60) : t('project.common.none')} />
+                  <KeyValue label={t('project.evidence.injectionFlags')} value={formatNumber(analysis.prompt_injection_flags.length)} />
+                  <KeyValue label={t('project.evidence.envExamples')} value={analysis.env.examples.join(', ') || t('project.common.none')} />
+                  <KeyValue label={t('project.evidence.envVariables')} value={formatNumber(analysis.env.variables.length)} />
+                  <KeyValue label={t('project.evidence.documentationFiles')} value={formatNumber(analysis.docs.files.length)} />
+                  <KeyValue
+                    label={t('project.evidence.readme')}
+                    value={analysis.docs.readme ? t('project.evidence.readmeSummary', { path: analysis.docs.readme.path, lines: formatNumber(analysis.docs.readme.line_count) }) : t('project.common.notDetected')}
+                  />
                   {analysis.secrets.redacted_count > 0 && (
                     <Alert variant="warning" className="mt-2">
-                      Secret-like values were detected in the snapshot. They are redacted before any AI transmission, but consider removing them from the source
-                      repository.
+                      {t('project.evidence.secretsWarning')}
                     </Alert>
                   )}
                   {analysis.prompt_injection_flags.length > 0 && (
                     <Alert variant="warning" className="mt-2">
-                      {formatNumber(analysis.prompt_injection_flags.length)} lines resemble instructions aimed at an AI model. They are stripped from transmitted
-                      evidence.
+                      {t('project.evidence.injectionWarning', { count: formatNumber(analysis.prompt_injection_flags.length) })}
                     </Alert>
                   )}
                 </CardContent>
@@ -219,16 +233,16 @@ export function ProjectDetailPage() {
             <div className="grid gap-5 xl:grid-cols-3">
               <Card>
                 <CardHeader>
-                  <CardTitle>Environment variables</CardTitle>
-                  <CardDescription>Derived from .env.example files and code references.</CardDescription>
+                  <CardTitle>{t('project.env.title')}</CardTitle>
+                  <CardDescription>{t('project.env.description')}</CardDescription>
                 </CardHeader>
                 <CardContent>
-                  {analysis.env.variables.length === 0 && <p className="text-[12px] text-muted-foreground">No environment variables documented or referenced.</p>}
+                  {analysis.env.variables.length === 0 && <p className="text-[12px] text-muted-foreground">{t('project.env.empty')}</p>}
                   <div className="max-h-[240px] space-y-1.5 overflow-y-auto pr-1">
                     {analysis.env.variables.slice(0, 30).map((variable) => (
                       <div key={`${variable.name}-${variable.source}`} className="flex items-center gap-2 rounded border border-border/60 px-2 py-1">
                         <code className="min-w-0 flex-1 truncate font-mono text-[11px]">{variable.name}</code>
-                        {variable.required && <Badge variant="warning">required</Badge>}
+                        {variable.required && <Badge variant="warning">{t('project.env.required')}</Badge>}
                         <span className="text-[10.5px] text-muted-foreground">{variable.source}</span>
                       </div>
                     ))}
@@ -238,19 +252,19 @@ export function ProjectDetailPage() {
 
               <Card>
                 <CardHeader>
-                  <CardTitle>Scripts & commands</CardTitle>
-                  <CardDescription>Commands are shown as evidence only; they are never executed.</CardDescription>
+                  <CardTitle>{t('project.scripts.title')}</CardTitle>
+                  <CardDescription>{t('project.scripts.description')}</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-1">
                     {Object.entries(analysis.scripts).slice(0, 14).map(([key, value]) => (
                       <KeyValue key={key} label={key} value={<code className="font-mono text-[11px]">{String(value)}</code>} />
                     ))}
-                    {Object.keys(analysis.scripts).length === 0 && <p className="text-[12px] text-muted-foreground">No package scripts detected.</p>}
+                    {Object.keys(analysis.scripts).length === 0 && <p className="text-[12px] text-muted-foreground">{t('project.scripts.empty')}</p>}
                   </div>
                   {analysis.ci.commands.length > 0 && (
                     <div className="mt-3">
-                      <p className="mono-label mb-1">CI commands</p>
+                      <p className="mono-label mb-1">{t('project.scripts.ciCommands')}</p>
                       {analysis.ci.commands.slice(0, 6).map((command) => (
                         <code key={command} className="mt-1 block truncate rounded bg-muted px-2 py-1 font-mono text-[10.5px]">
                           {command}
@@ -263,12 +277,12 @@ export function ProjectDetailPage() {
 
               <Card>
                 <CardHeader>
-                  <CardTitle>Project tree preview</CardTitle>
-                  <CardDescription>Top-level structure recorded in the snapshot.</CardDescription>
+                  <CardTitle>{t('project.tree.title')}</CardTitle>
+                  <CardDescription>{t('project.tree.description')}</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <pre className="max-h-[240px] overflow-auto rounded-md border border-border bg-[hsl(222_24%_7%)] p-2.5 font-mono text-[10.5px] leading-[1.6] text-slate-300">
-                    {analysis.tree_preview.join('\n') || 'No tree preview.'}
+                    {analysis.tree_preview.join('\n') || t('project.tree.empty')}
                   </pre>
                 </CardContent>
               </Card>
@@ -277,18 +291,18 @@ export function ProjectDetailPage() {
             {analysis.api.routes.length > 0 && (
               <Card>
                 <CardHeader>
-                  <CardTitle>Detected API routes</CardTitle>
-                  <CardDescription>Static extraction from source files — not a live server introspection.</CardDescription>
+                  <CardTitle>{t('project.routes.title')}</CardTitle>
+                  <CardDescription>{t('project.routes.description')}</CardDescription>
                 </CardHeader>
                 <CardContent>
                   <div className="max-h-[280px] overflow-y-auto">
                     <table className="w-full text-[11.5px]">
                       <thead>
                         <tr className="border-b border-border text-left text-[10.5px] uppercase tracking-wide text-muted-foreground">
-                          <th className="px-2 py-1.5 font-medium">Method</th>
-                          <th className="px-2 py-1.5 font-medium">Path</th>
-                          <th className="px-2 py-1.5 font-medium">Framework</th>
-                          <th className="px-2 py-1.5 font-medium">File</th>
+                          <th className="px-2 py-1.5 font-medium">{t('project.routes.method')}</th>
+                          <th className="px-2 py-1.5 font-medium">{t('project.routes.path')}</th>
+                          <th className="px-2 py-1.5 font-medium">{t('project.routes.framework')}</th>
+                          <th className="px-2 py-1.5 font-medium">{t('project.routes.file')}</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -313,15 +327,15 @@ export function ProjectDetailPage() {
           <Card>
             <CardHeader className="flex-row items-center justify-between">
               <div>
-                <CardTitle>Documents</CardTitle>
-                <CardDescription>Saved documentation for this project.</CardDescription>
+                <CardTitle>{t('project.documents.title')}</CardTitle>
+                <CardDescription>{t('project.documents.description')}</CardDescription>
               </div>
               <Link to="/studio" onClick={() => setActiveProject(project.id)} className="text-[11.5px] text-accent hover:underline">
-                Generate
+                {t('project.documents.generate')}
               </Link>
             </CardHeader>
             <CardContent>
-              {project.documents.length === 0 && <p className="py-4 text-center text-[12px] text-muted-foreground">No documents yet.</p>}
+              {project.documents.length === 0 && <p className="py-4 text-center text-[12px] text-muted-foreground">{t('project.documents.empty')}</p>}
               <div className="divide-y divide-border">
                 {project.documents.map((document) => (
                   <Link
@@ -344,23 +358,23 @@ export function ProjectDetailPage() {
           <Card>
             <CardHeader className="flex-row items-center justify-between">
               <div>
-                <CardTitle>Recent audits</CardTitle>
-                <CardDescription>Evidence-based quality checks.</CardDescription>
+                <CardTitle>{t('project.audits.title')}</CardTitle>
+                <CardDescription>{t('project.audits.description')}</CardDescription>
               </div>
               <Link to="/auditor" onClick={() => setActiveProject(project.id)} className="text-[11.5px] text-accent hover:underline">
-                Audit
+                {t('project.audits.audit')}
               </Link>
             </CardHeader>
             <CardContent>
-              {project.recent_audits.length === 0 && <p className="py-4 text-center text-[12px] text-muted-foreground">No audits yet.</p>}
+              {project.recent_audits.length === 0 && <p className="py-4 text-center text-[12px] text-muted-foreground">{t('project.audits.empty')}</p>}
               <div className="divide-y divide-border">
                 {project.recent_audits.map((audit) => (
                   <div key={audit.id} className="flex items-center gap-2 py-2">
                     <ScoreBadge score={audit.score} />
-                    <span className="min-w-0 flex-1 truncate text-[11.5px]">{audit.document_filename ?? audit.doc_type ?? 'Document'}</span>
+                    <span className="min-w-0 flex-1 truncate text-[11.5px]">{audit.document_filename ?? audit.doc_type ?? t('project.audits.documentFallback')}</span>
                     {audit.summary && (
                       <span className="text-[10.5px] text-muted-foreground">
-                        {audit.summary.errors} err · {audit.summary.warnings} warn
+                        {t('project.audits.summary', { errors: audit.summary.errors, warnings: audit.summary.warnings })}
                       </span>
                     )}
                     <span className="text-[10.5px] text-muted-foreground">{timeAgo(audit.created_at)}</span>
@@ -372,25 +386,25 @@ export function ProjectDetailPage() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <LinkButton variant="outline" size="sm" to="/skills" onClick={() => setActiveProject(project.id)}>
-            <Sparkles /> Inspect skill plan
+          <LinkButton variant="outline" size="sm" to="/studio?tab=skills" onClick={() => setActiveProject(project.id)}>
+            <Sparkles /> {t('project.actions.inspectSkillPlan')}
           </LinkButton>
           <LinkButton variant="outline" size="sm" to="/auditor" onClick={() => setActiveProject(project.id)}>
-            <ShieldCheck /> Run an audit
+            <ShieldCheck /> {t('project.actions.runAudit')}
           </LinkButton>
-          <LinkButton variant="outline" size="sm" to="/github" onClick={() => setActiveProject(project.id)}>
-            <GitBranch /> Push documentation
+          <LinkButton variant="outline" size="sm" to="/connections?tab=github" onClick={() => setActiveProject(project.id)}>
+            <GitBranch /> {t('project.actions.pushDocumentation')}
           </LinkButton>
-          <LinkButton variant="outline" size="sm" to="/history" onClick={() => setActiveProject(project.id)}>
-            <Terminal /> Generation history
+          <LinkButton variant="outline" size="sm" to="/studio?tab=history" onClick={() => setActiveProject(project.id)}>
+            <Terminal /> {t('project.actions.generationHistory')}
           </LinkButton>
         </div>
 
         {analysis && analysis.docs.files.length > 0 && (
           <Card>
             <CardHeader>
-              <CardTitle>Existing documentation files</CardTitle>
-              <CardDescription>Read from the imported snapshot.</CardDescription>
+              <CardTitle>{t('project.existingDocs.title')}</CardTitle>
+              <CardDescription>{t('project.existingDocs.description')}</CardDescription>
             </CardHeader>
             <CardContent>
               <div className="flex flex-wrap gap-1.5">
@@ -404,18 +418,17 @@ export function ProjectDetailPage() {
           </Card>
         )}
 
-        {analyze.isError && <Alert variant="danger" title="Analysis failed">{(analyze.error as Error).message}</Alert>}
+        {analyze.isError && <Alert variant="danger" title={t('project.analysisFailed')}>{(analyze.error as Error).message}</Alert>}
         {analysis && (
           <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-            <CheckCircle2 className="h-3.5 w-3.5 text-success" /> Analysis is static and deterministic. It does not prove the project builds or that every
-            detected claim is accurate.
+            <CheckCircle2 className="h-3.5 w-3.5 text-success" /> {t('project.footer.staticNote')}
           </p>
         )}
         <div className="flex flex-wrap gap-2 text-[11px] text-muted-foreground">
           <Boxes className="h-3.5 w-3.5" />
           <TestTube2 className="h-3.5 w-3.5" />
           <ShieldCheck className="h-3.5 w-3.5" />
-          <span>No repository code is executed at any point.</span>
+          <span>{t('project.footer.noExecution')}</span>
         </div>
       </div>
     </div>

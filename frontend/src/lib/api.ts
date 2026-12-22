@@ -2,6 +2,7 @@ import type {
   AppSettings,
   AuditResult,
   AuditSummary,
+  DocLanguage,
   DocumentDetail,
   DocumentSummary,
   DocTypeInfo,
@@ -11,6 +12,7 @@ import type {
   GithubStatus,
   HealthInfo,
   HistoryItem,
+  LanguageOption,
   ProjectDetail,
   ProjectSummary,
   ProviderModel,
@@ -99,6 +101,7 @@ export const api = {
   templates: () => request<{ templates: TemplateInfo[]; count: number }>('/templates'),
   template: (id: string) => request<TemplateInfo>(`/templates/${id}`),
   docTypes: () => request<{ doc_types: DocTypeInfo[] }>('/doc-types'),
+  languages: () => request<{ languages: LanguageOption[]; count: number }>('/languages'),
 
   // ---- providers --------------------------------------------------------
   providers: () =>
@@ -163,15 +166,15 @@ export const api = {
     request<{ analysis: ProjectDetail['analysis']; summary: string | null; created_at: string | null; history: { id: number; created_at: string | null; summary: string | null }[] }>(
       `/projects/${id}/analysis`,
     ),
-  skillPlan: (id: string, payload: { doc_type: DocType; template?: string; task?: string; section?: string; provider?: string; model?: string }) =>
+  skillPlan: (id: string, payload: { doc_type: DocType; template?: string; task?: string; section?: string; provider?: string; model?: string; language?: DocLanguage }) =>
     request<{ plan: SkillPlan }>(`/projects/${id}/skills/plan`, jsonBody(payload)),
-  previewTransmission: (id: string, payload: { doc_type: DocType; template?: string; provider?: string; model?: string }) =>
+  previewTransmission: (id: string, payload: { doc_type: DocType; template?: string; provider?: string; model?: string; language?: DocLanguage }) =>
     request<TransmissionPreview>(`/projects/${id}/generate/preview`, jsonBody(payload)),
-  generate: (id: string, payload: { doc_type: DocType; template?: string; provider?: string; model?: string }) =>
+  generate: (id: string, payload: { doc_type: DocType; template?: string; provider?: string; model?: string; language?: DocLanguage }) =>
     request<{ result: GenerationResult }>(`/projects/${id}/generate`, jsonBody({ ...payload, stream: false })),
-  improve: (id: string, payload: { doc_type: DocType; template?: string; provider?: string; model?: string; audit_id?: string }) =>
+  improve: (id: string, payload: { doc_type: DocType; template?: string; provider?: string; model?: string; audit_id?: string; language?: DocLanguage }) =>
     request<{ result: GenerationResult }>(`/projects/${id}/improve`, jsonBody(payload)),
-  regenerateSection: (id: string, payload: { doc_type: DocType; section: string; template?: string; provider?: string; model?: string }) =>
+  regenerateSection: (id: string, payload: { doc_type: DocType; section: string; template?: string; provider?: string; model?: string; language?: DocLanguage }) =>
     request<{ result: GenerationResult }>(`/projects/${id}/regenerate-section`, jsonBody(payload)),
   audit: (id: string, payload: { document_id?: string; content?: string; doc_type?: DocType; template?: string }) =>
     request<{ audit: AuditResult; id: string; created_at: string }>(`/projects/${id}/audit`, jsonBody(payload)),
@@ -226,8 +229,13 @@ export const api = {
 
   // ---- settings ---------------------------------------------------------
   settings: () => request<AppSettings>('/settings'),
-  updateSettings: (payload: { excluded_paths?: string[]; ai_max_files?: number | null; ai_max_file_chars?: number | null; default_template?: string }) =>
-    request<{ preferences: AppSettings['preferences'] }>('/settings', { method: 'PATCH', body: JSON.stringify(payload) }),
+  updateSettings: (payload: {
+    excluded_paths?: string[];
+    ai_max_files?: number | null;
+    ai_max_file_chars?: number | null;
+    default_template?: string;
+    default_doc_language?: DocLanguage;
+  }) => request<{ preferences: AppSettings['preferences'] }>('/settings', { method: 'PATCH', body: JSON.stringify(payload) }),
   restoreBackup: (file: File) => {
     const form = new FormData();
     form.append('file', file, file.name);
@@ -260,7 +268,7 @@ export type StreamEvent =
 /** POST an SSE request (EventSource only supports GET, so we parse the stream manually). */
 export async function streamGeneration(
   projectId: string,
-  payload: { doc_type: DocType; template?: string; provider?: string; model?: string },
+  payload: { doc_type: DocType; template?: string; provider?: string; model?: string; language?: DocLanguage },
   onEvent: (event: StreamEvent) => void,
   signal?: AbortSignal,
 ): Promise<void> {

@@ -13,6 +13,7 @@ import {
   FileDown,
   FileText,
   History,
+  LayoutTemplate,
   ListTree,
   Pencil,
   Play,
@@ -42,6 +43,11 @@ import { MarkdownPreview } from '@/components/shared/MarkdownPreview';
 import { CodeEditor } from '@/components/shared/CodeEditor';
 import { LineDiffView } from '@/components/shared/DiffView';
 import { StatusBadge } from '@/components/shared/StatusBadge';
+import { HistoryPage } from '@/pages/HistoryPage';
+import { SkillsPage } from '@/pages/SkillsPage';
+import { TemplatesPage } from '@/pages/TemplatesPage';
+import { useTranslation } from '@/i18n';
+import { LANGUAGES, languageMeta } from '@/i18n/languages';
 import {
   copyToClipboard,
   downloadText,
@@ -53,12 +59,15 @@ import {
 import { parseMarkdown, reorderSections, removeSection, estimateTokens } from '@/lib/markdown';
 import type {
   AuditResult,
+  DocLanguage,
   DocType,
   GenerationResult,
   SkillPlan,
   TransmissionPreview,
   VerificationResult,
 } from '@/types';
+
+type StudioTab = 'generate' | 'history' | 'skills' | 'templates';
 
 interface StageProgress {
   key: string;
@@ -70,21 +79,44 @@ interface StageProgress {
 
 const EMPTY_STAGES: StageProgress[] = [];
 
+// Stand-ins used to keep the confirmation sentence as one translated string
+// while rendering the provider and model names in bold.
+const CONFIRM_PROVIDER_MARKER = '__STUDIO_PROVIDER__';
+const CONFIRM_MODEL_MARKER = '__STUDIO_MODEL__';
+const CONFIRM_MARKER_PATTERN = /(__STUDIO_PROVIDER__|__STUDIO_MODEL__)/;
+
+function renderConfirmMessage(text: string, provider: string, model: string) {
+  return text.split(CONFIRM_MARKER_PATTERN).map((part, index) => {
+    if (part === CONFIRM_PROVIDER_MARKER) return <strong key={index}>{provider}</strong>;
+    if (part === CONFIRM_MODEL_MARKER) return <strong key={index}>{model}</strong>;
+    return part;
+  });
+}
+
 export function StudioPage() {
   const { project, projectId, isLoading: projectsLoading } = useActiveProject();
-  const [params] = useSearchParams();
+  const [params, setParams] = useSearchParams();
   const queryClient = useQueryClient();
   const setActiveProject = useUiStore((s) => s.setActiveProjectId);
+  const { t } = useTranslation();
 
   const docTypesQuery = useDocTypesQuery();
   const templatesQuery = useTemplatesQuery();
   const providersQuery = useProvidersQuery();
   const settingsQuery = useSettingsQuery();
 
+  const tabParam = params.get('tab');
+  const tab: StudioTab = tabParam === 'history' || tabParam === 'skills' || tabParam === 'templates' ? tabParam : 'generate';
   const [docType, setDocType] = useState<DocType>((params.get('doc') as DocType | null) ?? 'readme');
   const [template, setTemplate] = useState(params.get('template') ?? '');
   const [provider, setProvider] = useState('');
   const [model, setModel] = useState('');
+  // Explicit document language chosen for this Studio session. When empty the
+  // backend falls back to the saved preference (new documents) or to the
+  // existing document's language (improve / section regeneration).
+  const [language, setLanguage] = useState<DocLanguage | ''>('');
+  const defaultDocLanguage: DocLanguage = settingsQuery.data?.preferences.default_doc_language ?? 'en';
+  const effectiveLanguage: DocLanguage = language || defaultDocLanguage;
   const [selectedDocumentId, setSelectedDocumentId] = useState<string | null>(params.get('document'));
   const [loadedDocId, setLoadedDocId] = useState<string | null>(null);
   const [content, setContent] = useState('');
@@ -205,13 +237,18 @@ export function StudioPage() {
         template: template || undefined,
         provider: provider || undefined,
         model: model || undefined,
+        language: language || undefined,
       }),
     onSuccess: (data) => {
       setPlan(data.plan);
       setPreview(null);
-      toast({ title: 'Skill plan ready', description: `${data.plan.selected_specialists.length} specialists selected from repository evidence.`, variant: 'success' });
+      toast({
+        title: t('studio.toast.planReadyTitle'),
+        description: t('studio.toast.planReadyDescription', { count: data.plan.selected_specialists.length }),
+        variant: 'success',
+      });
     },
-    onError: (error) => toastError(error, 'Could not build the skill plan'),
+    onError: (error) => toastError(error, t('studio.toast.planFailed')),
   });
 
   const previewMutation = useMutation({
@@ -221,13 +258,14 @@ export function StudioPage() {
         template: template || undefined,
         provider: provider || undefined,
         model: model || undefined,
+        language: language || undefined,
       }),
     onSuccess: (data) => {
       setPreview(data);
       setPreviewConfirmed(false);
       setPreviewOpen(true);
     },
-    onError: (error) => toastError(error, 'Could not preview the transmission'),
+    onError: (error) => toastError(error, t('studio.toast.previewFailed')),
   });
 
   const saveMutation = useMutation({
@@ -235,19 +273,20 @@ export function StudioPage() {
     onSuccess: (data) => {
       setBaseline(content);
       toast({
-        title: data.unchanged ? 'No changes to save' : `Saved version ${data.document.version}`,
+        title: data.unchanged ? t('studio.toast.noChanges') : t('studio.toast.savedVersion', { version: data.document.version }),
         variant: data.unchanged ? 'default' : 'success',
       });
       void queryClient.invalidateQueries({ queryKey: queryKeys.document(selectedDocumentId ?? '') });
       void queryClient.invalidateQueries({ queryKey: queryKeys.projectDocuments(projectId ?? '') });
     },
-    onError: (error) => toastError(error, 'Could not save the document'),
+    onError: (error) => toastError(error, t('studio.toast.saveFailed')),
   });
 
   const saveToProjectMutation = useMutation({
     mutationFn: () => api.saveToProject(selectedDocumentId ?? ''),
-    onSuccess: (data) => toast({ title: `Saved to project as ${data.filename}`, description: data.location, variant: 'success' }),
-    onError: (error) => toastError(error, 'Could not write the file into the project'),
+    onSuccess: (data) =>
+      toast({ title: t('studio.toast.savedToProject', { filename: data.filename }), description: data.location, variant: 'success' }),
+    onError: (error) => toastError(error, t('studio.toast.saveToProjectFailed')),
   });
 
   const verifyMutation = useMutation({
@@ -255,9 +294,16 @@ export function StudioPage() {
     onSuccess: (data) => {
       setVerification(data.verification);
       setView('verification');
-      toast({ title: 'Verification complete', description: `${data.verification.summary.verified ?? 0} verified · ${data.verification.summary.contradicted ?? 0} contradicted`, variant: 'success' });
+      toast({
+        title: t('studio.verification.toastTitle'),
+        description: t('studio.verification.toastDescription', {
+          verified: data.verification.summary.verified ?? 0,
+          contradicted: data.verification.summary.contradicted ?? 0,
+        }),
+        variant: 'success',
+      });
     },
-    onError: (error) => toastError(error, 'Verification failed'),
+    onError: (error) => toastError(error, t('studio.verification.toastFailed')),
   });
 
   const auditMutation = useMutation({
@@ -266,9 +312,13 @@ export function StudioPage() {
       setAudit(data.audit);
       setAuditId(data.id);
       setView('audit');
-      toast({ title: `Audit score ${Math.round(data.audit.score)} / 100`, description: `${data.audit.summary.errors} errors · ${data.audit.summary.warnings} warnings`, variant: data.audit.summary.errors ? 'warning' : 'success' });
+      toast({
+        title: t('studio.audit.toastTitle', { score: Math.round(data.audit.score) }),
+        description: t('studio.audit.toastDescription', { errors: data.audit.summary.errors, warnings: data.audit.summary.warnings }),
+        variant: data.audit.summary.errors ? 'warning' : 'success',
+      });
     },
-    onError: (error) => toastError(error, 'Audit failed'),
+    onError: (error) => toastError(error, t('studio.audit.toastFailed')),
   });
 
   const improveMutation = useMutation({
@@ -279,9 +329,10 @@ export function StudioPage() {
         provider: provider || undefined,
         model: model || undefined,
         audit_id: auditId ?? undefined,
+        language: language || undefined,
       }),
-    onSuccess: (data) => applyResult(data.result, { toastTitle: 'Draft improved with audit findings' }),
-    onError: (error) => toastError(error, 'Could not improve the draft'),
+    onSuccess: (data) => applyResult(data.result, { toastTitle: t('studio.toast.improved') }),
+    onError: (error) => toastError(error, t('studio.toast.improveFailed')),
   });
 
   const regenerateMutation = useMutation({
@@ -292,9 +343,10 @@ export function StudioPage() {
         template: template || undefined,
         provider: provider || undefined,
         model: model || undefined,
+        language: language || undefined,
       }),
-    onSuccess: (data) => applyResult(data.result, { toastTitle: 'Section regenerated' }),
-    onError: (error) => toastError(error, 'Section regeneration failed'),
+    onSuccess: (data) => applyResult(data.result, { toastTitle: t('studio.toast.sectionRegenerated') }),
+    onError: (error) => toastError(error, t('studio.toast.regenerateFailed')),
   });
 
   const restoreMutation = useMutation({
@@ -305,9 +357,9 @@ export function StudioPage() {
       setLoadedDocId(data.document.id);
       setVersionId(null);
       void queryClient.invalidateQueries({ queryKey: queryKeys.document(selectedDocumentId ?? '') });
-      toast({ title: `Restored version ${data.restored_from.version}`, variant: 'success' });
+      toast({ title: t('studio.toast.restoredVersion', { version: data.restored_from.version }), variant: 'success' });
     },
-    onError: (error) => toastError(error, 'Could not restore the version'),
+    onError: (error) => toastError(error, t('studio.toast.restoreFailed')),
   });
 
   async function runGeneration() {
@@ -342,17 +394,17 @@ export function StudioPage() {
           );
           break;
         case 'warning':
-          toast({ title: 'Generation warning', description: event.message, variant: 'warning' });
+          toast({ title: t('studio.toast.warningTitle'), description: event.message, variant: 'warning' });
           break;
         case 'complete':
           setStreamingText(event.content);
           break;
         case 'result':
-          applyResult(event.result, { toastTitle: 'Document generated' });
+          applyResult(event.result, { toastTitle: t('studio.toast.generated') });
           break;
         case 'error':
           setGenerationError(event.error.message);
-          toast({ title: 'Generation failed', description: event.error.message, variant: 'error' });
+          toast({ title: t('studio.error.generationFailed'), description: event.error.message, variant: 'error' });
           break;
         default:
           break;
@@ -367,6 +419,7 @@ export function StudioPage() {
           template: template || undefined,
           provider: provider || undefined,
           model: model || undefined,
+          language: language || undefined,
         },
         handleEvent,
         controller.signal,
@@ -374,7 +427,7 @@ export function StudioPage() {
     } catch (error) {
       if ((error as Error).name !== 'AbortError') {
         setGenerationError((error as Error).message);
-        toastError(error, 'Generation failed');
+        toastError(error, t('studio.error.generationFailed'));
       }
     } finally {
       setGenerating(false);
@@ -426,16 +479,11 @@ export function StudioPage() {
     setGenerationError(null);
   }
 
-  if (projectsLoading) return <LoadingBlock label="Loading workspace…" />;
-  if (!projectId) {
-    return (
-      <div>
-        <PageHeader icon={Wand2} title="Documentation Studio" description="Generate and edit evidence-grounded documentation." />
-        <div className="p-6">
-          <EmptyState icon={Wand2} title="Import a project first" description="The Studio reads a local repository snapshot to build evidence and plan specialist work." />
-        </div>
-      </div>
-    );
+  function changeTab(next: string) {
+    const nextParams = new URLSearchParams(params);
+    if (next === 'generate') nextParams.delete('tab');
+    else nextParams.set('tab', next);
+    setParams(nextParams, { replace: true });
   }
 
   const stageDone = stages.filter((s) => s.status === 'completed' || s.status === 'skipped').length;
@@ -446,36 +494,69 @@ export function StudioPage() {
     <div className="pb-10">
       <PageHeader
         icon={Wand2}
-        title="Documentation Studio"
-        description={`Generate, edit and verify documentation for ${project?.name ?? 'the active project'}. The pipeline is sequential — not parallel agents.`}
+        title={t('studio.title')}
+        description={t('studio.description', { project: project?.name ?? t('studio.activeProjectFallback') })}
         actions={
-          <>
-            <ProjectPicker compact />
-            <Button variant="outline" size="sm" onClick={() => saveMutation.mutate()} disabled={!selectedDocumentId || !dirty} loading={saveMutation.isPending}>
-              <Save /> Save
-            </Button>
-            <Button size="sm" onClick={() => previewMutation.mutate()} loading={previewMutation.isPending} disabled={generating}>
-              <Sparkles /> Generate
-            </Button>
-          </>
+          tab === 'generate' && projectId ? (
+            <>
+              <ProjectPicker compact />
+              <Button variant="outline" size="sm" onClick={() => saveMutation.mutate()} disabled={!selectedDocumentId || !dirty} loading={saveMutation.isPending}>
+                <Save /> {t('studio.actions.save')}
+              </Button>
+              <Button size="sm" onClick={() => previewMutation.mutate()} loading={previewMutation.isPending} disabled={generating}>
+                <Sparkles /> {t('studio.actions.generate')}
+              </Button>
+            </>
+          ) : undefined
         }
       />
 
+      <div className="px-6 pt-3">
+        <Tabs value={tab} onValueChange={changeTab}>
+          <TabsList>
+            <TabsTrigger value="generate">
+              <Wand2 className="h-3.5 w-3.5" /> {t('studio.tab.generate')}
+            </TabsTrigger>
+            <TabsTrigger value="history">
+              <History className="h-3.5 w-3.5" /> {t('studio.tab.history')}
+            </TabsTrigger>
+            <TabsTrigger value="skills">
+              <Sparkles className="h-3.5 w-3.5" /> {t('studio.tab.skills')}
+            </TabsTrigger>
+            <TabsTrigger value="templates">
+              <LayoutTemplate className="h-3.5 w-3.5" /> {t('studio.tab.templates')}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
+      </div>
+
+      {tab === 'history' && <HistoryPage embedded />}
+      {tab === 'skills' && <SkillsPage embedded />}
+      {tab === 'templates' && <TemplatesPage embedded />}
+
+      {tab === 'generate' && (projectsLoading ? (
+        <LoadingBlock label={t('studio.loadingWorkspace')} />
+      ) : !projectId ? (
+        <div className="p-6">
+          <EmptyState icon={Wand2} title={t('studio.noProject.title')} description={t('studio.noProject.description')} />
+        </div>
+      ) : (
+      <>
       <div className="space-y-4 px-6 py-4">
         {providersQuery.data && configuredProviders.length === 0 && (
-          <Alert variant="warning" title="No AI provider configured">
-            You can build skill plans, preview the evidence package and edit Markdown. Generation requires a provider key.{' '}
-            <Link to="/providers" className="font-medium text-accent hover:underline">
-              Configure a provider
+          <Alert variant="warning" title={t('studio.noProvider.title')}>
+            {t('studio.noProvider.body')}{' '}
+            <Link to="/connections?tab=providers" className="font-medium text-accent hover:underline">
+              {t('studio.noProvider.configure')}
             </Link>
             .
           </Alert>
         )}
 
         <Card>
-          <CardContent className="grid gap-3 px-4 py-3 md:grid-cols-2 xl:grid-cols-6">
+          <CardContent className="grid gap-3 px-4 py-3 md:grid-cols-2 xl:grid-cols-4">
             <div className="space-y-1">
-              <Label htmlFor="studio-doc-type">Document type</Label>
+              <Label htmlFor="studio-doc-type">{t('studio.form.docType')}</Label>
               <Select id="studio-doc-type" value={docType} onChange={(e) => changeDocType(e.target.value as DocType)}>
                 {(docTypesQuery.data?.doc_types ?? []).map((info) => (
                   <option key={info.id} value={info.id}>
@@ -485,9 +566,9 @@ export function StudioPage() {
               </Select>
             </div>
             <div className="space-y-1">
-              <Label htmlFor="studio-template">Template</Label>
+              <Label htmlFor="studio-template">{t('studio.form.template')}</Label>
               <Select id="studio-template" value={template} onChange={(e) => setTemplate(e.target.value)}>
-                <option value="">Auto / default</option>
+                <option value="">{t('studio.form.templateAuto')}</option>
                 {templates.map((item) => (
                   <option key={item.id} value={item.id}>
                     {item.name}
@@ -496,41 +577,50 @@ export function StudioPage() {
               </Select>
             </div>
             <div className="space-y-1">
-              <Label htmlFor="studio-document">Saved document</Label>
+              <Label htmlFor="studio-language">{t('studio.form.language')}</Label>
+              <Select id="studio-language" value={effectiveLanguage} onChange={(e) => setLanguage(e.target.value as DocLanguage)}>
+                {LANGUAGES.map((item) => (
+                  <option key={item.code} value={item.code}>
+                    {item.nativeName}
+                  </option>
+                ))}
+              </Select>
+            </div>
+            <div className="space-y-1">
+              <Label htmlFor="studio-document">{t('studio.form.savedDocument')}</Label>
               <Select
                 id="studio-document"
                 value={selectedDocumentId ?? ''}
                 onChange={(e) => (e.target.value ? selectDocument(e.target.value) : newDraft())}
               >
-                <option value="">New unsaved draft</option>
+                <option value="">{t('studio.form.newDraft')}</option>
                 {documents.map((doc) => (
                   <option key={doc.id} value={doc.id}>
-                    {doc.filename} · v{doc.version}
+                    {t('studio.form.documentOption', { filename: doc.filename, version: doc.version })}
                   </option>
                 ))}
               </Select>
             </div>
             <div className="space-y-1">
-              <Label htmlFor="studio-provider">Provider</Label>
+              <Label htmlFor="studio-provider">{t('studio.form.provider')}</Label>
               <Select id="studio-provider" value={provider} onChange={(e) => setProvider(e.target.value)}>
-                <option value="">Default provider</option>
+                <option value="">{t('studio.form.defaultProvider')}</option>
                 {configuredProviders.map((p) => (
                   <option key={p.key} value={p.key}>
-                    {p.label}
-                    {p.is_default ? ' (default)' : ''}
+                    {p.is_default ? t('studio.form.providerOptionDefault', { provider: p.label }) : p.label}
                   </option>
                 ))}
               </Select>
             </div>
             <div className="space-y-1">
-              <Label htmlFor="studio-model">Model override</Label>
-              <Input id="studio-model" value={model} onChange={(e) => setModel(e.target.value)} placeholder="Provider default" />
+              <Label htmlFor="studio-model">{t('studio.form.modelOverride')}</Label>
+              <Input id="studio-model" value={model} onChange={(e) => setModel(e.target.value)} placeholder={t('studio.form.modelPlaceholder')} />
             </div>
             <div className="flex items-end gap-2">
               <Button variant="outline" className="flex-1" onClick={() => planMutation.mutate()} loading={planMutation.isPending}>
-                <ClipboardCheck /> Plan
+                <ClipboardCheck /> {t('studio.form.plan')}
               </Button>
-              <Button variant="ghost" size="icon" title="New unsaved draft" onClick={newDraft}>
+              <Button variant="ghost" size="icon" title={t('studio.form.newDraft')} onClick={newDraft}>
                 <Plus />
               </Button>
             </div>
@@ -542,9 +632,9 @@ export function StudioPage() {
             <CardContent className="space-y-3 px-4 py-3">
               <div className="flex flex-wrap items-center gap-2">
                 <Spinner />
-                <span className="text-[12.5px] font-medium">Generating {docTypeInfo?.label ?? docType}…</span>
+                <span className="text-[12.5px] font-medium">{t('studio.generating.title', { docType: docTypeInfo?.label ?? docType })}</span>
                 <span className="text-[11px] text-muted-foreground">
-                  {formatNumber(streamingChars)} characters streamed · sequential pipeline
+                  {t('studio.generating.streamed', { chars: formatNumber(streamingChars) })}
                 </span>
                 <Button
                   variant="destructive-outline"
@@ -552,7 +642,7 @@ export function StudioPage() {
                   className="ml-auto"
                   onClick={() => abortRef.current?.abort()}
                 >
-                  <Square /> Stop
+                  <Square /> {t('studio.generating.stop')}
                 </Button>
               </div>
               <Progress value={progressValue} />
@@ -574,7 +664,7 @@ export function StudioPage() {
         )}
 
         {generationError && (
-          <Alert variant="danger" title="Generation failed">
+          <Alert variant="danger" title={t('studio.error.generationFailed')}>
             {generationError}
           </Alert>
         )}
@@ -585,34 +675,34 @@ export function StudioPage() {
               <Tabs value={view} onValueChange={setView}>
                 <TabsList>
                   <TabsTrigger value="edit">
-                    <Pencil className="h-3.5 w-3.5" /> Editor
+                    <Pencil className="h-3.5 w-3.5" /> {t('studio.editor.tab.edit')}
                   </TabsTrigger>
                   <TabsTrigger value="preview">
-                    <Eye className="h-3.5 w-3.5" /> Preview
+                    <Eye className="h-3.5 w-3.5" /> {t('studio.editor.tab.preview')}
                   </TabsTrigger>
                   <TabsTrigger value="sections">
-                    <ListTree className="h-3.5 w-3.5" /> Sections
+                    <ListTree className="h-3.5 w-3.5" /> {t('studio.editor.tab.sections')}
                   </TabsTrigger>
                   <TabsTrigger value="versions">
-                    <History className="h-3.5 w-3.5" /> Versions
+                    <History className="h-3.5 w-3.5" /> {t('studio.editor.tab.versions')}
                   </TabsTrigger>
                   <TabsTrigger value="verification">
-                    <ShieldCheck className="h-3.5 w-3.5" /> Verification
+                    <ShieldCheck className="h-3.5 w-3.5" /> {t('studio.editor.tab.verification')}
                   </TabsTrigger>
                   <TabsTrigger value="audit">
-                    <ClipboardCheck className="h-3.5 w-3.5" /> Audit
+                    <ClipboardCheck className="h-3.5 w-3.5" /> {t('studio.editor.tab.audit')}
                   </TabsTrigger>
                 </TabsList>
               </Tabs>
               <div className="ml-auto flex items-center gap-1">
-                {dirty && <Badge variant="warning">Unsaved changes</Badge>}
+                {dirty && <Badge variant="warning">{t('studio.editor.unsavedChanges')}</Badge>}
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  title="Copy Markdown"
+                  title={t('studio.editor.copyMarkdown')}
                   onClick={async () => {
                     const ok = await copyToClipboard(content);
-                    toast({ title: ok ? 'Markdown copied' : 'Could not copy', variant: ok ? 'success' : 'error' });
+                    toast({ title: ok ? t('studio.toast.markdownCopied') : t('studio.toast.copyFailed'), variant: ok ? 'success' : 'error' });
                   }}
                   disabled={!content}
                 >
@@ -621,7 +711,7 @@ export function StudioPage() {
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  title="Download Markdown"
+                  title={t('studio.editor.downloadMarkdown')}
                   onClick={() => downloadText(filename, content)}
                   disabled={!content}
                 >
@@ -630,7 +720,7 @@ export function StudioPage() {
                 <Button
                   variant="ghost"
                   size="icon-sm"
-                  title="Write into the project's generated/ folder"
+                  title={t('studio.editor.writeToProject')}
                   onClick={() => saveToProjectMutation.mutate()}
                   disabled={!selectedDocumentId}
                 >
@@ -644,19 +734,19 @@ export function StudioPage() {
                 <TabsContent value="edit">
                   {generating && streamingText ? (
                     <div className="h-[520px]">
-                      <CodeEditor value={streamingText} language="markdown" readOnly height="520px" aria-label="Streaming generated Markdown" />
+                      <CodeEditor value={streamingText} language="markdown" readOnly height="520px" aria-label={t('studio.editor.streamingAria')} />
                     </div>
                   ) : content ? (
-                    <CodeEditor value={content} onChange={setContent} language="markdown" height="520px" aria-label="Document Markdown editor" />
+                    <CodeEditor value={content} onChange={setContent} language="markdown" height="520px" aria-label={t('studio.editor.editorAria')} />
                   ) : (
                     <div className="flex h-[520px] items-center justify-center p-6">
                       <EmptyState
                         icon={FileText}
-                        title="Nothing in the editor yet"
-                        description="Generate a document, load a saved one, or start typing. Saving an unsaved draft requires generation first."
+                        title={t('studio.editor.empty.title')}
+                        description={t('studio.editor.empty.description')}
                         action={
                           <Button size="sm" onClick={() => previewMutation.mutate()}>
-                            <Sparkles /> Prepare generation
+                            <Sparkles /> {t('studio.editor.empty.prepare')}
                           </Button>
                         }
                       />
@@ -666,14 +756,14 @@ export function StudioPage() {
 
                 <TabsContent value="preview">
                   <div className="max-h-[620px] overflow-y-auto px-6 py-5">
-                    <MarkdownPreview markdown={content} emptyText="Generate or load a document to preview it." />
+                    <MarkdownPreview markdown={content} emptyText={t('studio.editor.previewEmpty')} />
                   </div>
                 </TabsContent>
 
                 <TabsContent value="sections">
                   <div className="max-h-[620px] overflow-y-auto px-4 py-3">
                     {parsed.sections.length === 0 && (
-                      <p className="py-8 text-center text-[12px] text-muted-foreground">No level-2 sections detected yet. Generate a draft to see its outline.</p>
+                      <p className="py-8 text-center text-[12px] text-muted-foreground">{t('studio.sections.empty')}</p>
                     )}
                     <div className="space-y-1.5">
                       {parsed.sections.map((section, index) => (
@@ -681,12 +771,12 @@ export function StudioPage() {
                           <span className="w-5 text-right font-mono text-[10.5px] text-muted-foreground">{index + 1}</span>
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-[12px] font-medium">{section.title}</p>
-                            <p className="truncate text-[10.5px] text-muted-foreground">{plainTextPreview(section.body, 110) || 'Empty section'}</p>
+                            <p className="truncate text-[10.5px] text-muted-foreground">{plainTextPreview(section.body, 110) || t('studio.sections.emptySection')}</p>
                           </div>
                           <Button
                             variant="ghost"
                             size="icon-sm"
-                            title="Move up"
+                            title={t('studio.sections.moveUp')}
                             disabled={index === 0}
                             onClick={() => setContent(reorderSections(content, moveId(parsed.sections.map((s) => s.id), index, -1)))}
                           >
@@ -695,7 +785,7 @@ export function StudioPage() {
                           <Button
                             variant="ghost"
                             size="icon-sm"
-                            title="Move down"
+                            title={t('studio.sections.moveDown')}
                             disabled={index === parsed.sections.length - 1}
                             onClick={() => setContent(reorderSections(content, moveId(parsed.sections.map((s) => s.id), index, 1)))}
                           >
@@ -704,7 +794,7 @@ export function StudioPage() {
                           <Button
                             variant="ghost"
                             size="icon-sm"
-                            title="Regenerate this section"
+                            title={t('studio.sections.regenerate')}
                             disabled={generating || regenerateMutation.isPending}
                             onClick={() => regenerateMutation.mutate(section.title)}
                           >
@@ -713,7 +803,7 @@ export function StudioPage() {
                           <Button
                             variant="ghost"
                             size="icon-sm"
-                            title="Remove section"
+                            title={t('studio.sections.remove')}
                             onClick={() => setContent(removeSection(content, section.id))}
                           >
                             <Trash2 className="text-destructive" />
@@ -726,8 +816,8 @@ export function StudioPage() {
 
                 <TabsContent value="versions">
                   <div className="max-h-[620px] overflow-y-auto px-4 py-3">
-                    {!selectedDocumentId && <p className="py-8 text-center text-[12px] text-muted-foreground">Versions appear after a generated document is saved.</p>}
-                    {documentQuery.isLoading && <LoadingBlock label="Loading versions…" />}
+                    {!selectedDocumentId && <p className="py-8 text-center text-[12px] text-muted-foreground">{t('studio.versions.empty')}</p>}
+                    {documentQuery.isLoading && <LoadingBlock label={t('studio.versions.loading')} />}
                     {documentQuery.data && (
                       <div className="grid gap-3 lg:grid-cols-[240px_minmax(0,1fr)]">
                         <div className="space-y-1">
@@ -738,7 +828,7 @@ export function StudioPage() {
                               versionId === null ? 'border-primary/40 bg-primary/10' : 'border-border/70 hover:bg-secondary/40'
                             }`}
                           >
-                            Current draft · {formatNumber(wordCount)} words
+                            {t('studio.versions.currentDraft', { words: formatNumber(wordCount) })}
                           </button>
                           {documentQuery.data.document.versions.map((version) => (
                             <button
@@ -754,7 +844,7 @@ export function StudioPage() {
                                 <span className="text-[10px] text-muted-foreground">{timeAgo(version.created_at)}</span>
                               </span>
                               <span className="mt-0.5 block truncate text-[10.5px] text-muted-foreground">
-                                {version.label} · {formatNumber(version.content_length)} chars
+                                {t('studio.versions.meta', { label: version.label, chars: formatNumber(version.content_length) })}
                               </span>
                             </button>
                           ))}
@@ -762,10 +852,10 @@ export function StudioPage() {
                         <div className="min-w-0">
                           {versionId === null && (
                             <div className="rounded-md border border-border bg-muted/20 px-3 py-6 text-center text-[12px] text-muted-foreground">
-                              Select a saved version to compare it with the current draft and restore it.
+                              {t('studio.versions.selectHint')}
                             </div>
                           )}
-                          {versionQuery.isLoading && <LoadingBlock label="Loading version…" />}
+                          {versionQuery.isLoading && <LoadingBlock label={t('studio.versions.loadingOne')} />}
                           {versionQuery.data && (
                             <div className="space-y-2">
                               <div className="flex flex-wrap items-center gap-2">
@@ -778,10 +868,10 @@ export function StudioPage() {
                                   onClick={() => restoreMutation.mutate(versionQuery.data.version.id)}
                                   loading={restoreMutation.isPending}
                                 >
-                                  <History /> Restore this version
+                                  <History /> {t('studio.versions.restore')}
                                 </Button>
                               </div>
-                              <p className="mono-label">Diff · saved version → current draft</p>
+                              <p className="mono-label">{t('studio.versions.diffLabel')}</p>
                               <LineDiffView oldText={versionQuery.data.version.content} newText={content} className="max-h-[420px]" />
                             </div>
                           )}
@@ -795,7 +885,7 @@ export function StudioPage() {
                   <div className="max-h-[620px] overflow-y-auto px-4 py-3">
                     <div className="mb-3 flex flex-wrap items-center gap-2">
                       <Button size="sm" variant="outline" onClick={() => verifyMutation.mutate()} loading={verifyMutation.isPending} disabled={!content}>
-                        <ShieldCheck /> Verify current content
+                        <ShieldCheck /> {t('studio.verification.verify')}
                       </Button>
                       {verification && (
                         <div className="flex flex-wrap gap-1.5">
@@ -807,17 +897,19 @@ export function StudioPage() {
                         </div>
                       )}
                     </div>
-                    {!verification && <p className="py-8 text-center text-[12px] text-muted-foreground">Run static verification to compare commands, paths and claims against the repository evidence.</p>}
+                    {!verification && <p className="py-8 text-center text-[12px] text-muted-foreground">{t('studio.verification.empty')}</p>}
                     {verification && (
                       <div className="space-y-1.5">
-                        {verification.claims.length === 0 && <p className="py-4 text-center text-[12px] text-muted-foreground">No checkable claims were found.</p>}
+                        {verification.claims.length === 0 && <p className="py-4 text-center text-[12px] text-muted-foreground">{t('studio.verification.noClaims')}</p>}
                         {verification.claims.map((claim) => (
                           <div key={claim.id} className="rounded-md border border-border/70 px-3 py-2">
                             <div className="flex flex-wrap items-center gap-2">
                               <StatusBadge status={claim.status} />
                               <Badge variant="outline">{claim.type}</Badge>
                               <span className="ml-auto text-[10.5px] text-muted-foreground">
-                                {claim.section || '—'} {claim.line ? `· line ${claim.line}` : ''}
+                                {claim.line
+                                  ? t('studio.verification.claimLocation', { section: claim.section || '—', line: claim.line })
+                                  : claim.section || '—'}
                               </span>
                             </div>
                             <p className="mt-1 text-[12px] font-medium">{claim.claim}</p>
@@ -833,24 +925,28 @@ export function StudioPage() {
                   <div className="max-h-[620px] overflow-y-auto px-4 py-3">
                     <div className="mb-3 flex flex-wrap items-center gap-2">
                       <Button size="sm" variant="outline" onClick={() => auditMutation.mutate()} loading={auditMutation.isPending} disabled={!content}>
-                        <ClipboardCheck /> Audit current content
+                        <ClipboardCheck /> {t('studio.audit.audit')}
                       </Button>
                       {audit && selectedDocumentId && (
                         <Button size="sm" onClick={() => improveMutation.mutate()} loading={improveMutation.isPending}>
-                          <Sparkles /> Improve with audit findings
+                          <Sparkles /> {t('studio.audit.improve')}
                         </Button>
                       )}
-                      {audit && !selectedDocumentId && <span className="text-[11px] text-muted-foreground">Save or generate the document before improving it.</span>}
+                      {audit && !selectedDocumentId && <span className="text-[11px] text-muted-foreground">{t('studio.audit.saveFirst')}</span>}
                     </div>
-                    {!audit && <p className="py-8 text-center text-[12px] text-muted-foreground">Run an evidence-based audit to score the draft and surface concrete issues.</p>}
+                    {!audit && <p className="py-8 text-center text-[12px] text-muted-foreground">{t('studio.audit.empty')}</p>}
                     {audit && (
                       <div className="space-y-3">
                         <div className="flex items-center gap-4">
-                          <ScoreRing score={audit.score} label="Score" />
+                          <ScoreRing score={audit.score} label={t('studio.audit.score')} />
                           <div className="text-[11.5px]">
-                            <p className="font-medium">{audit.summary.total} findings</p>
+                            <p className="font-medium">{t('studio.audit.findings', { count: audit.summary.total })}</p>
                             <p className="text-muted-foreground">
-                              {audit.summary.errors} errors · {audit.summary.warnings} warnings · {audit.summary.recommendations} recommendations
+                              {t('studio.audit.summary', {
+                                errors: audit.summary.errors,
+                                warnings: audit.summary.warnings,
+                                recommendations: audit.summary.recommendations,
+                              })}
                             </p>
                             <p className="mt-1 max-w-xl text-[10.5px] text-muted-foreground">{audit.disclaimer}</p>
                           </div>
@@ -883,24 +979,25 @@ export function StudioPage() {
             <Card>
               <CardHeader className="flex-row items-center justify-between">
                 <div>
-                  <CardTitle>Skill plan</CardTitle>
-                  <CardDescription>Specialists selected from evidence.</CardDescription>
+                  <CardTitle>{t('studio.plan.title')}</CardTitle>
+                  <CardDescription>{t('studio.plan.description')}</CardDescription>
                 </div>
-                <Button variant="ghost" size="icon-sm" onClick={() => planMutation.mutate()} loading={planMutation.isPending} title="Build plan">
+                <Button variant="ghost" size="icon-sm" onClick={() => planMutation.mutate()} loading={planMutation.isPending} title={t('studio.plan.build')}>
                   <RefreshCw />
                 </Button>
               </CardHeader>
               <CardContent>
                 {!plan && (
                   <p className="text-[11.5px] text-muted-foreground">
-                    Build a plan to see which of the ten built-in specialists apply, why they were selected and the sequential stages that will run.
+                    {t('studio.plan.empty')}
                   </p>
                 )}
                 {plan && (
                   <div className="space-y-2.5">
                     <div className="flex flex-wrap gap-1.5">
                       <Badge variant="accent">{plan.template_name}</Badge>
-                      <Badge variant="outline">{plan.execution_model.stage_count} stages</Badge>
+                      <Badge variant="outline">{languageMeta(plan.language ?? effectiveLanguage).nativeName}</Badge>
+                      <Badge variant="outline">{t('studio.plan.stagesCount', { count: plan.execution_model.stage_count })}</Badge>
                     </div>
                     <p className="text-[10.5px] text-muted-foreground">{plan.execution_model.description}</p>
                     <div className="space-y-1">
@@ -911,8 +1008,8 @@ export function StudioPage() {
                         </div>
                       ))}
                     </div>
-                    <Link to="/skills" className="inline-flex items-center gap-1 text-[11px] text-accent hover:underline">
-                      Inspect full plan <ArrowUp className="h-3 w-3 rotate-45" />
+                    <Link to="/studio?tab=skills" className="inline-flex items-center gap-1 text-[11px] text-accent hover:underline">
+                      {t('studio.plan.inspect')} <ArrowUp className="h-3 w-3 rotate-45" />
                     </Link>
                   </div>
                 )}
@@ -921,12 +1018,12 @@ export function StudioPage() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Evidence transmission</CardTitle>
-                <CardDescription>Exactly what will be sent to the provider.</CardDescription>
+                <CardTitle>{t('studio.transmission.title')}</CardTitle>
+                <CardDescription>{t('studio.transmission.description')}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-2">
                 <Button variant="outline" size="sm" className="w-full" onClick={() => previewMutation.mutate()} loading={previewMutation.isPending}>
-                  <Eye /> Preview evidence package
+                  <Eye /> {t('studio.transmission.preview')}
                 </Button>
                 {preview && (
                   <div className="space-y-1 text-[11px] text-muted-foreground">
@@ -934,9 +1031,15 @@ export function StudioPage() {
                       <span className="text-foreground">{preview.provider_label}</span> · {preview.model}
                     </p>
                     <p>
-                      {preview.files.length} files · {formatNumber(preview.total_chars)} characters · {formatNumber(preview.redactions)} redactions
+                      {t('studio.transmission.summary', {
+                        files: preview.files.length,
+                        chars: formatNumber(preview.total_chars),
+                        redactions: formatNumber(preview.redactions),
+                      })}
                     </p>
-                    {preview.excluded_by_user.length > 0 && <p>{preview.excluded_by_user.length} paths excluded by your settings.</p>}
+                    {preview.excluded_by_user.length > 0 && (
+                      <p>{t('studio.transmission.excludedPaths', { count: preview.excluded_by_user.length })}</p>
+                    )}
                     <p className="text-[10.5px]">{preview.notice}</p>
                   </div>
                 )}
@@ -945,26 +1048,40 @@ export function StudioPage() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Draft status</CardTitle>
-                <CardDescription>Local metadata for the current editor content.</CardDescription>
+                <CardTitle>{t('studio.status.title')}</CardTitle>
+                <CardDescription>{t('studio.status.description')}</CardDescription>
               </CardHeader>
               <CardContent className="space-y-1 text-[11px]">
-                <Row label="Document" value={filename} />
-                <Row label="Words" value={formatNumber(wordCount)} />
-                <Row label="Characters" value={formatNumber(content.length)} />
-                <Row label="Est. tokens" value={formatNumber(estimateTokens(content))} />
-                <Row label="Sections" value={String(parsed.sections.length)} />
-                <Row label="Provider" value={result ? `${result.provider} · ${result.model}` : provider || 'default'} />
-                <Row label="Status" value={dirty ? 'Unsaved changes' : selectedDocumentId ? 'Saved' : 'Not saved'} />
-                {result && <Row label="Evidence" value={`${result.evidence_paths.length} files · ${result.evidence_redactions} redactions`} />}
+                <Row label={t('studio.status.document')} value={filename} />
+                <Row label={t('studio.status.words')} value={formatNumber(wordCount)} />
+                <Row label={t('studio.status.characters')} value={formatNumber(content.length)} />
+                <Row label={t('studio.status.estTokens')} value={formatNumber(estimateTokens(content))} />
+                <Row label={t('studio.status.sections')} value={String(parsed.sections.length)} />
+                <Row
+                  label={t('studio.status.provider')}
+                  value={result ? `${result.provider} · ${result.model}` : provider || t('studio.status.defaultProvider')}
+                />
+                <Row
+                  label={t('studio.status.status')}
+                  value={dirty ? t('studio.status.unsaved') : selectedDocumentId ? t('studio.status.saved') : t('studio.status.notSaved')}
+                />
+                {result && (
+                  <Row
+                    label={t('studio.status.evidence')}
+                    value={t('studio.status.evidenceValue', {
+                      files: result.evidence_paths.length,
+                      redactions: result.evidence_redactions,
+                    })}
+                  />
+                )}
               </CardContent>
             </Card>
 
             {verification && (
               <Card>
                 <CardHeader className="flex-row items-center justify-between">
-                  <CardTitle>Verification</CardTitle>
-                  <Button variant="ghost" size="icon-sm" onClick={() => setView('verification')} title="Open verification">
+                  <CardTitle>{t('studio.verification.title')}</CardTitle>
+                  <Button variant="ghost" size="icon-sm" onClick={() => setView('verification')} title={t('studio.verification.open')}>
                     <ShieldCheck />
                   </Button>
                 </CardHeader>
@@ -980,7 +1097,7 @@ export function StudioPage() {
             )}
 
             {result?.warnings && result.warnings.length > 0 && (
-              <Alert variant="warning" title="Generation warnings">
+              <Alert variant="warning" title={t('studio.warnings.title')}>
                 <ul className="list-disc space-y-0.5 pl-4">
                   {result.warnings.map((warning) => (
                     <li key={warning}>{warning}</li>
@@ -994,9 +1111,14 @@ export function StudioPage() {
         {result && result.stages.length > 0 && (
           <Card>
             <CardHeader>
-              <CardTitle>Executed pipeline</CardTitle>
+              <CardTitle>{t('studio.pipeline.title')}</CardTitle>
               <CardDescription>
-                {result.provider} · {result.model} · {formatNumber(result.usage.prompt_tokens)} prompt / {formatNumber(result.usage.completion_tokens)} completion tokens
+                {t('studio.pipeline.summary', {
+                  provider: result.provider,
+                  model: result.model,
+                  prompt: formatNumber(result.usage.prompt_tokens),
+                  completion: formatNumber(result.usage.completion_tokens),
+                })}
               </CardDescription>
             </CardHeader>
             <CardContent className="grid gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
@@ -1013,7 +1135,7 @@ export function StudioPage() {
                     <span className="truncate text-[11.5px] font-medium">{stage.name}</span>
                     <span className="ml-auto text-[10px] text-muted-foreground">{stage.duration_ms ? formatDuration(stage.duration_ms) : stage.status}</span>
                   </div>
-                  <p className="mt-1 line-clamp-2 text-[10.5px] text-muted-foreground">{stage.specialist_names.join(', ') || 'Core stage'}</p>
+                  <p className="mt-1 line-clamp-2 text-[10.5px] text-muted-foreground">{stage.specialist_names.join(', ') || t('studio.pipeline.coreStage')}</p>
                 </div>
               ))}
             </CardContent>
@@ -1023,7 +1145,7 @@ export function StudioPage() {
         {planMutation.isError && <ErrorState message={(planMutation.error as Error).message} onRetry={() => planMutation.mutate()} />}
         {regenerateMutation.isPending && (
           <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-            <Spinner /> Regenerating “{regenerateMutation.variables}” and merging it into the document…
+            <Spinner /> {t('studio.regenerating', { section: regenerateMutation.variables })}
           </p>
         )}
       </div>
@@ -1031,60 +1153,65 @@ export function StudioPage() {
       <Dialog
         open={previewOpen}
         onOpenChange={(open) => setPreviewOpen(open)}
-        title="Confirm evidence transmission"
-        description="Review exactly which repository evidence will be sent. Nothing has been sent yet."
+        title={t('studio.preview.title')}
+        description={t('studio.preview.description')}
         size="xl"
         dismissible={!generating}
         footer={
           <>
             <Button variant="ghost" onClick={() => setPreviewOpen(false)} disabled={generating}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button onClick={() => void runGeneration()} disabled={!previewConfirmed} loading={generating}>
-              <Play /> Send evidence & generate
+              <Play /> {t('studio.preview.send')}
             </Button>
           </>
         }
       >
         {preview && (
           <div className="space-y-4">
-            <div className="grid gap-2 sm:grid-cols-3">
-              <InfoBox label="Provider" value={preview.provider_label} />
-              <InfoBox label="Model" value={preview.model} />
-              <InfoBox label="Template" value={preview.template_name} />
+            <div className="grid gap-2 sm:grid-cols-4">
+              <InfoBox label={t('studio.preview.info.provider')} value={preview.provider_label} />
+              <InfoBox label={t('studio.preview.info.model')} value={preview.model} />
+              <InfoBox label={t('studio.preview.info.template')} value={preview.template_name} />
+              <InfoBox
+                label={t('studio.preview.info.language')}
+                value={preview.language_name ?? languageMeta(preview.language ?? effectiveLanguage).name}
+              />
             </div>
-            <Alert variant="info" title="Transmission notice">
+            <Alert variant="info" title={t('studio.preview.noticeTitle')}>
               {preview.notice}
             </Alert>
             <div className="grid gap-2 sm:grid-cols-4">
-              <InfoBox label="Files" value={formatNumber(preview.files.length)} />
-              <InfoBox label="Characters" value={formatNumber(preview.total_chars)} />
-              <InfoBox label="Redactions" value={formatNumber(preview.redactions)} />
-              <InfoBox label="User exclusions" value={formatNumber(preview.excluded_by_user.length)} />
+              <InfoBox label={t('studio.preview.info.files')} value={formatNumber(preview.files.length)} />
+              <InfoBox label={t('studio.preview.info.characters')} value={formatNumber(preview.total_chars)} />
+              <InfoBox label={t('studio.preview.info.redactions')} value={formatNumber(preview.redactions)} />
+              <InfoBox label={t('studio.preview.info.userExclusions')} value={formatNumber(preview.excluded_by_user.length)} />
             </div>
 
             <div>
-              <p className="mono-label mb-1.5">Sequential stages</p>
+              <p className="mono-label mb-1.5">{t('studio.preview.stages')}</p>
               <div className="flex flex-wrap gap-1.5">
                 {preview.stages.map((stage) => (
                   <Badge key={stage.key} variant="secondary" className="normal-case">
-                    {stage.name}
-                    {stage.specialists.length > 0 ? ` · ${stage.specialists.length} specialists` : ''}
+                    {stage.specialists.length > 0
+                      ? t('studio.preview.stageSpecialists', { stage: stage.name, count: stage.specialists.length })
+                      : stage.name}
                   </Badge>
                 ))}
               </div>
             </div>
 
             <div>
-              <p className="mono-label mb-1.5">Files in the evidence package</p>
+              <p className="mono-label mb-1.5">{t('studio.preview.filesTitle')}</p>
               <div className="max-h-[240px] overflow-y-auto rounded-md border border-border">
                 <table className="w-full text-[11px]">
                   <thead className="sticky top-0 bg-muted">
                     <tr className="text-left text-[10px] uppercase tracking-wide text-muted-foreground">
-                      <th className="px-2 py-1.5 font-medium">Path</th>
-                      <th className="px-2 py-1.5 text-right font-medium">Chars</th>
-                      <th className="px-2 py-1.5 text-right font-medium">Redactions</th>
-                      <th className="px-2 py-1.5 text-right font-medium">Flags</th>
+                      <th className="px-2 py-1.5 font-medium">{t('studio.preview.col.path')}</th>
+                      <th className="px-2 py-1.5 text-right font-medium">{t('studio.preview.col.chars')}</th>
+                      <th className="px-2 py-1.5 text-right font-medium">{t('studio.preview.col.redactions')}</th>
+                      <th className="px-2 py-1.5 text-right font-medium">{t('studio.preview.col.flags')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -1094,9 +1221,15 @@ export function StudioPage() {
                         <td className="px-2 py-1 text-right tabular-nums">{formatNumber(file.chars)}</td>
                         <td className="px-2 py-1 text-right tabular-nums">{file.redactions}</td>
                         <td className="px-2 py-1 text-right text-[10px] text-muted-foreground">
-                          {file.truncated ? 'truncated ' : ''}
-                          {file.injection_lines_removed ? `${file.injection_lines_removed} injection ` : ''}
-                          {file.had_secret_findings ? 'secrets' : ''}
+                          {[
+                            file.truncated ? t('studio.preview.flagTruncated') : null,
+                            file.injection_lines_removed
+                              ? t('studio.preview.flagInjection', { count: file.injection_lines_removed })
+                              : null,
+                            file.had_secret_findings ? t('studio.preview.flagSecrets') : null,
+                          ]
+                            .filter(Boolean)
+                            .join(' ')}
                         </td>
                       </tr>
                     ))}
@@ -1107,7 +1240,7 @@ export function StudioPage() {
 
             {preview.excluded_by_user.length > 0 && (
               <div>
-                <p className="mono-label mb-1">Excluded by your settings</p>
+                <p className="mono-label mb-1">{t('studio.preview.excluded')}</p>
                 <div className="flex flex-wrap gap-1">
                   {preview.excluded_by_user.map((path) => (
                     <Badge key={path} variant="outline" className="normal-case">
@@ -1126,13 +1259,21 @@ export function StudioPage() {
                 className="mt-0.5 h-4 w-4 accent-[hsl(var(--warning))]"
               />
               <span>
-                I understand that the files listed above will be sent to <strong>{preview.provider_label}</strong> using the model{' '}
-                <strong>{preview.model}</strong>. ReadSage never sends API keys or files excluded by your settings.
+                {renderConfirmMessage(
+                  t('studio.preview.confirm', {
+                    provider: CONFIRM_PROVIDER_MARKER,
+                    model: CONFIRM_MODEL_MARKER,
+                  }),
+                  preview.provider_label,
+                  preview.model,
+                )}
               </span>
             </label>
           </div>
         )}
       </Dialog>
+      </>
+      ))}
     </div>
   );
 }

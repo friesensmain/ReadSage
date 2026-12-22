@@ -15,7 +15,7 @@ export function healthEnvelope(overrides: Record<string, unknown> = {}) {
   return {
     status: 'ok',
     name: 'ReadSage',
-    version: '0.1.0',
+    version: '0.1.1',
     host: '127.0.0.1',
     port: 8765,
     credential_backend: 'encrypted-file',
@@ -176,7 +176,13 @@ export function settingsEnvelope(): AppSettings {
       ai_max_files: null,
       ai_max_file_chars: null,
       default_template: 'standard',
+      default_doc_language: 'en',
     },
+    languages: [
+      { code: 'en', name: 'English', native_name: 'English' },
+      { code: 'tr', name: 'Turkish', native_name: 'Türkçe' },
+      { code: 'de', name: 'German', native_name: 'Deutsch' },
+    ],
     templates: [
       { id: 'standard', name: 'Standard README' },
       { id: 'minimal', name: 'Minimal' },
@@ -189,7 +195,7 @@ export function settingsEnvelope(): AppSettings {
       data_dir: '/tmp/readsage-test',
       credential_backend: 'encrypted-file',
       uses_os_credential_store: false,
-      version: '0.1.0',
+      version: '0.1.1',
     },
     privacy: {
       binding: 'Bound to 127.0.0.1 only.',

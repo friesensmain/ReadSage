@@ -25,6 +25,7 @@ import { ProjectPicker } from '@/components/shared/ProjectPicker';
 import { CodeEditor } from '@/components/shared/CodeEditor';
 import { copyToClipboard, fileLanguageFromPath, formatBytes, formatNumber } from '@/lib/utils';
 import { toast } from '@/stores/ui';
+import { useTranslation } from '@/i18n';
 import type { FlatFile, TreeNode } from '@/types';
 
 function flatten(nodes: TreeNode[], acc: FlatFile[] = []): FlatFile[] {
@@ -84,6 +85,7 @@ function TreeRow({
 }
 
 export function ExplorerPage() {
+  const { t } = useTranslation();
   const { project, projectId, isLoading } = useActiveProject();
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [search, setSearch] = useState('');
@@ -111,24 +113,24 @@ export function ExplorerPage() {
     <div className="flex h-full flex-col">
       <PageHeader
         icon={FolderGit2}
-        title="Repository Explorer"
-        description="Browse the imported snapshot. Files are read-only, binaries are never decoded, and repository code is never executed."
+        title={t('explorer.title')}
+        description={t('explorer.description')}
         actions={
           <>
             <ProjectPicker />
             {projectId && (
               <LinkButton variant="outline" size="sm" to="/studio">
-                <Wand2 /> Generate docs
+                <Wand2 /> {t('explorer.actions.generateDocs')}
               </LinkButton>
             )}
           </>
         }
       />
 
-      {isLoading && <LoadingBlock label="Loading workspace…" />}
+      {isLoading && <LoadingBlock label={t('explorer.loadingWorkspace')} />}
       {!isLoading && !projectId && (
         <div className="p-6">
-          <EmptyState icon={FolderGit2} title="No project selected" description="Import a repository first, then explore its file tree here." />
+          <EmptyState icon={FolderGit2} title={t('explorer.empty.title')} description={t('explorer.empty.description')} />
         </div>
       )}
 
@@ -138,18 +140,18 @@ export function ExplorerPage() {
             <div className="border-b border-border p-3">
               <div className="relative">
                 <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Find a file by path…" className="pl-8" aria-label="Filter repository files" />
+                <Input value={search} onChange={(e) => setSearch(e.target.value)} placeholder={t('explorer.search.placeholder')} className="pl-8" aria-label={t('explorer.search.ariaLabel')} />
               </div>
               <p className="mt-1.5 text-[10.5px] text-muted-foreground">
-                {treeQuery.data ? `${formatNumber(flat.length)} indexed files` : treeQuery.isLoading ? 'Indexing…' : '—'}
+                {treeQuery.data ? t('explorer.indexedFiles', { count: formatNumber(flat.length) }) : treeQuery.isLoading ? t('explorer.indexing') : '—'}
               </p>
             </div>
             <div className="min-h-0 flex-1 overflow-y-auto p-1.5">
-              {treeQuery.isLoading && <LoadingBlock label="Building tree…" />}
+              {treeQuery.isLoading && <LoadingBlock label={t('explorer.buildingTree')} />}
               {treeQuery.isError && <div className="p-2"><ErrorState message={(treeQuery.error as Error).message} onRetry={() => void treeQuery.refetch()} /></div>}
               {search.trim() ? (
                 searchResults.length === 0 ? (
-                  <p className="px-2 py-4 text-center text-[11.5px] text-muted-foreground">No files match “{search}”.</p>
+                  <p className="px-2 py-4 text-center text-[11.5px] text-muted-foreground">{t('explorer.noMatches', { query: search })}</p>
                 ) : (
                   searchResults.map((file) => (
                     <button
@@ -182,7 +184,7 @@ export function ExplorerPage() {
           <div className="flex min-h-0 flex-col">
             {!selectedPath && (
               <div className="flex flex-1 items-center justify-center p-6">
-                <EmptyState icon={FileCode2} title="Select a file" description="Choose a file from the tree or search results to view its contents." className="max-w-lg" />
+                <EmptyState icon={FileCode2} title={t('explorer.selectFile.title')} description={t('explorer.selectFile.description')} className="max-w-lg" />
               </div>
             )}
             {selectedPath && (
@@ -198,22 +200,22 @@ export function ExplorerPage() {
                   <Button
                     variant="ghost"
                     size="icon-sm"
-                    title="Copy path"
+                    title={t('explorer.copyPath')}
                     onClick={async () => {
                       const ok = await copyToClipboard(selectedPath);
-                      toast({ title: ok ? 'Path copied' : 'Could not copy path', variant: ok ? 'success' : 'error' });
+                      toast({ title: ok ? t('explorer.toast.copied') : t('explorer.toast.copyFailed'), variant: ok ? 'success' : 'error' });
                     }}
                   >
                     <Copy />
                   </Button>
                   <Link to="/studio" className="text-[11px] text-accent hover:underline">
-                    Use in Studio
+                    {t('explorer.useInStudio')}
                   </Link>
                 </div>
                 <div className="min-h-[360px] flex-1">
                   {fileQuery.isLoading && (
                     <div className="flex h-full items-center justify-center gap-2 text-[12px] text-muted-foreground">
-                      <Spinner /> Reading file…
+                      <Spinner /> {t('explorer.readingFile')}
                     </div>
                   )}
                   {fileQuery.isError && <div className="p-4"><ErrorState message={(fileQuery.error as Error).message} /></div>}
@@ -223,7 +225,7 @@ export function ExplorerPage() {
                       language={fileQuery.data.language ?? fileLanguageFromPath(selectedPath)}
                       readOnly
                       height="100%"
-                      aria-label={`Contents of ${selectedPath}`}
+                      aria-label={t('explorer.contentsAriaLabel', { path: selectedPath })}
                     />
                   )}
                 </div>
@@ -233,10 +235,10 @@ export function ExplorerPage() {
         </div>
       )}
 
-      {treeQuery.data?.truncated && <p className="px-4 py-2 text-[11px] text-warning">The tree was truncated by the backend.</p>}
+      {treeQuery.data?.truncated && <p className="px-4 py-2 text-[11px] text-warning">{t('explorer.truncated')}</p>}
       {project && (
         <div className="border-t border-border px-4 py-1.5 text-[10.5px] text-muted-foreground">
-          {project.name} · snapshot imported {project.created_at ? new Date(project.created_at).toLocaleDateString() : '—'}
+          {t('explorer.footer', { name: project.name, date: project.created_at ? new Date(project.created_at).toLocaleDateString() : '—' })}
         </div>
       )}
     </div>

@@ -288,6 +288,11 @@ class SkillOrchestrator:
         template = plan.get("template_name", "README")
         task = plan.get("task", "generate")
         doc_type = plan.get("doc_type", "readme")
+        language_line = (
+            f"Target document language: {plan.get('language_name') or 'English'} "
+            f"({plan.get('language_native_name') or 'English'}). Write all prose in this language; "
+            "keep code, commands, paths, environment variables, package names, URLs and identifiers verbatim."
+        )
 
         result = OrchestrationResult(
             content="",
@@ -398,7 +403,8 @@ class SkillOrchestrator:
                             + "\n"
                         )
                     user_content = (
-                        f"Documentation task: {task} | Document type: {doc_type} | Template: {template} | Version: {date_note or 'current'}\n\n"
+                        f"Documentation task: {task} | Document type: {doc_type} | Template: {template} | Version: {date_note or 'current'}\n"
+                        f"{language_line}\n\n"
                         f"## Repository brief (structured result of the analysis stage)\n"
                         f"{json.dumps(brief or _fallback_brief(analysis), ensure_ascii=False, default=str)[:9000]}\n\n"
                         f"## Static repository analysis\n{facts_json}\n"
@@ -430,7 +436,8 @@ class SkillOrchestrator:
             elif key == "review":
                 try:
                     review_user = (
-                        f"Review this {doc_type} draft for a {template} template against the repository evidence.\n\n"
+                        f"Review this {doc_type} draft for a {template} template against the repository evidence.\n"
+                        f"{language_line}\n\n"
                         f"## Repository brief\n{json.dumps(brief or _fallback_brief(analysis), ensure_ascii=False, default=str)[:5000]}\n\n"
                         f"## Static repository analysis\n{facts_json[:14000]}\n\n"
                         f"## Evidence files available\n{', '.join(evidence.paths()) or 'none'}\n\n"
@@ -515,6 +522,7 @@ class SkillOrchestrator:
                     ChatMessage(
                         "user",
                         f"## Draft\n<draft>\n{result.content[:26000]}\n</draft>\n\n"
+                        f"{language_line}\n\n"
                         f"## Review findings to fix (highest priority first)\n{json.dumps(high_issues, ensure_ascii=False)[:6000]}\n\n"
                         f"## Repository analysis\n{facts_json[:10000]}\n\n"
                         "Rewrite the document with the findings fixed. Keep everything that was already accurate. Output only the Markdown.",

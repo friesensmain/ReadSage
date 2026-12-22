@@ -1,14 +1,16 @@
 import '@testing-library/jest-dom/vitest';
 import { cleanup } from '@testing-library/react';
 import { afterEach, vi } from 'vitest';
-import { useUiStore } from '@/stores/ui';
+import { applyLanguage, applyTheme, useUiStore } from '@/stores/ui';
 
 afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   vi.restoreAllMocks();
   window.localStorage.clear();
-  useUiStore.setState({ toasts: [], paletteOpen: false, activeProjectId: null });
+  useUiStore.setState({ toasts: [], paletteOpen: false, activeProjectId: null, language: 'en', theme: 'navy' });
+  applyTheme('navy');
+  applyLanguage('en');
 });
 
 // jsdom does not implement these browser APIs that Radix-style components and

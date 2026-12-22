@@ -28,13 +28,35 @@ import { Badge } from '@/components/ui/badge';
 import { ProjectPicker } from '@/components/shared/ProjectPicker';
 import { UnifiedDiffView } from '@/components/shared/DiffView';
 import { formatNumber, timeAgo } from '@/lib/utils';
+import { useTranslation, type TranslationKey } from '@/i18n';
 import { toast, toastError } from '@/stores/ui';
 import type { GithubRepo, PushPreview } from '@/types';
 
-export function GithubPage() {
+const CODE_MARKER = '\u0000code\u0000';
+
+const PREVIEW_STATUS_KEYS: Record<PushPreview['status'], TranslationKey> = {
+  create: 'github.push.status.create',
+  update: 'github.push.status.update',
+  unchanged: 'github.push.status.unchanged',
+};
+
+function renderWithInlineCode(text: string, code: string, className: string) {
+  const markerIndex = text.indexOf(CODE_MARKER);
+  if (markerIndex === -1) return text;
+  return (
+    <>
+      {text.slice(0, markerIndex)}
+      <code className={className}>{code}</code>
+      {text.slice(markerIndex + CODE_MARKER.length)}
+    </>
+  );
+}
+
+export function GithubPage({ embedded = false }: { embedded?: boolean } = {}) {
   const statusQuery = useGithubStatus();
   const queryClient = useQueryClient();
   const { projectId } = useActiveProject();
+  const { t } = useTranslation();
   const [token, setToken] = useState('');
   const [deviceFlow, setDeviceFlow] = useState<{ device_code: string; user_code: string; verification_uri: string; expires_in: number; interval: number } | null>(null);
   const [deviceMessage, setDeviceMessage] = useState<string | null>(null);
@@ -43,7 +65,7 @@ export function GithubPage() {
   const [branch, setBranch] = useState('');
   const [documentId, setDocumentId] = useState('');
   const [filename, setFilename] = useState('');
-  const [message, setMessage] = useState('docs: update documentation via ReadSage');
+  const [message, setMessage] = useState(() => t('github.push.defaultMessage'));
   const [preview, setPreview] = useState<PushPreview | null>(null);
   const [confirmed, setConfirmed] = useState(false);
   const [disconnectOpen, setDisconnectOpen] = useState(false);
@@ -84,9 +106,13 @@ export function GithubPage() {
       setDeviceFlow(null);
       void queryClient.invalidateQueries({ queryKey: queryKeys.githubStatus });
       void queryClient.invalidateQueries({ queryKey: queryKeys.githubRepos });
-      toast({ title: 'GitHub connected', description: `Signed in as ${data.status.account?.login ?? 'GitHub user'}.`, variant: 'success' });
+      toast({
+        title: t('github.toast.connectedTitle'),
+        description: t('github.toast.connectedDescription', { user: data.status.account?.login ?? t('github.toast.fallbackUser') }),
+        variant: 'success',
+      });
     },
-    onError: (error) => toastError(error, 'GitHub connection failed'),
+    onError: (error) => toastError(error, t('github.toast.connectFailed')),
   });
 
   const deviceStart = useMutation({
@@ -97,7 +123,7 @@ export function GithubPage() {
     },
     onError: (error) => {
       setDeviceMessage((error as Error).message);
-      toastError(error, 'Device flow is not available');
+      toastError(error, t('github.toast.deviceUnavailable'));
     },
   });
 
@@ -106,14 +132,14 @@ export function GithubPage() {
     onSuccess: (data) => {
       if (data.poll.status === 'authorized') {
         setDeviceFlow(null);
-        setDeviceMessage('Authorized. GitHub is now connected.');
+        setDeviceMessage(t('github.device.authorized'));
         void queryClient.invalidateQueries({ queryKey: queryKeys.githubStatus });
         void queryClient.invalidateQueries({ queryKey: queryKeys.githubRepos });
-        toast({ title: 'GitHub connected', variant: 'success' });
+        toast({ title: t('github.toast.connectedTitle'), variant: 'success' });
       } else if (data.poll.status === 'pending') {
-        setDeviceMessage(data.poll.slow_down ? 'GitHub asked to slow down. Wait a little, then check again.' : 'Authorization is still pending. Finish the browser step, then check again.');
+        setDeviceMessage(data.poll.slow_down ? t('github.device.slowDown') : t('github.device.pending'));
       } else {
-        setDeviceMessage(data.poll.status === 'expired' ? 'The device code expired. Start again.' : 'Authorization was denied.');
+        setDeviceMessage(data.poll.status === 'expired' ? t('github.device.expired') : t('github.device.denied'));
         setDeviceFlow(null);
       }
     },
@@ -128,9 +154,9 @@ export function GithubPage() {
       setPreview(null);
       void queryClient.invalidateQueries({ queryKey: queryKeys.githubStatus });
       void queryClient.invalidateQueries({ queryKey: queryKeys.githubRepos });
-      toast({ title: 'GitHub disconnected', variant: 'success' });
+      toast({ title: t('github.toast.disconnectedTitle'), variant: 'success' });
     },
-    onError: (error) => toastError(error, 'Could not disconnect'),
+    onError: (error) => toastError(error, t('github.toast.disconnectFailed')),
   });
 
   const previewMutation = useMutation({
@@ -146,18 +172,18 @@ export function GithubPage() {
       setConfirmed(false);
       setPushedUrl(null);
     },
-    onError: (error) => toastError(error, 'Could not build the push preview'),
+    onError: (error) => toastError(error, t('github.toast.previewFailed')),
   });
 
   const pushMutation = useMutation({
     mutationFn: () => {
-      if (!preview) throw new Error('Generate a preview first.');
+      if (!preview) throw new Error(t('github.push.error.previewFirst'));
       return api.githubPush({
         project_id: projectId ?? '',
         document_id: documentId || undefined,
         filename: filename || undefined,
         branch: branch || undefined,
-        message: message.trim() || 'docs: update documentation via ReadSage',
+        message: message.trim() || t('github.push.defaultMessage'),
         expected_remote_sha: preview.remote_sha,
         confirm: true,
       });
@@ -167,9 +193,13 @@ export function GithubPage() {
       setConfirmed(false);
       setPreview(null);
       void queryClient.invalidateQueries({ queryKey: ['github-branches', selectedRepo?.owner, selectedRepo?.name] });
-      toast({ title: 'Pushed to GitHub', description: `Commit ${data.result.commit.slice(0, 7)} · ${data.result.path}`, variant: 'success' });
+      toast({
+        title: t('github.toast.pushedTitle'),
+        description: t('github.toast.pushedDescription', { commit: data.result.commit.slice(0, 7), path: data.result.path }),
+        variant: 'success',
+      });
     },
-    onError: (error) => toastError(error, 'Push failed'),
+    onError: (error) => toastError(error, t('github.toast.pushFailed')),
   });
 
   const filteredRepos = useMemo(() => {
@@ -180,20 +210,22 @@ export function GithubPage() {
   }, [reposQuery.data, repoSearch]);
 
   return (
-    <div className="pb-10">
-      <PageHeader
-        icon={Github}
-        title="GitHub Integration"
-        description="Connect with a Personal Access Token or GitHub's device flow, inspect the remote diff, then explicitly confirm before any commit is created."
-        actions={
-          <Button variant="outline" size="sm" onClick={() => void statusQuery.refetch()} loading={statusQuery.isFetching}>
-            <RefreshCw /> Refresh status
-          </Button>
-        }
-      />
+    <div className={embedded ? '' : 'pb-10'}>
+      {!embedded && (
+        <PageHeader
+          icon={Github}
+          title={t('github.title')}
+          description={t('github.description')}
+          actions={
+            <Button variant="outline" size="sm" onClick={() => void statusQuery.refetch()} loading={statusQuery.isFetching}>
+              <RefreshCw /> {t('github.refreshStatus')}
+            </Button>
+          }
+        />
+      )}
 
       <div className="space-y-4 px-6 py-4">
-        {statusQuery.isLoading && <LoadingBlock label="Checking GitHub connection…" />}
+        {statusQuery.isLoading && <LoadingBlock label={t('github.loadingStatus')} />}
         {statusQuery.isError && <ErrorState message={(statusQuery.error as Error).message} onRetry={() => void statusQuery.refetch()} />}
 
         {statusQuery.data && (
@@ -201,10 +233,10 @@ export function GithubPage() {
             <Card>
               <CardHeader className="flex-row flex-wrap items-center justify-between gap-2">
                 <div>
-                  <CardTitle>Connection</CardTitle>
-                  <CardDescription>Tokens are stored in the same OS credential store as provider keys and never exposed to the browser.</CardDescription>
+                  <CardTitle>{t('github.connection.title')}</CardTitle>
+                  <CardDescription>{t('github.connection.description')}</CardDescription>
                 </div>
-                {connected ? <Badge variant="success">Connected</Badge> : <Badge variant="outline">Not connected</Badge>}
+                {connected ? <Badge variant="success">{t('github.connection.connected')}</Badge> : <Badge variant="outline">{t('github.connection.notConnected')}</Badge>}
               </CardHeader>
               <CardContent>
                 {connected ? (
@@ -215,62 +247,70 @@ export function GithubPage() {
                     <div className="min-w-0">
                       <p className="text-[13px] font-medium">{statusQuery.data.status.account?.login}</p>
                       <p className="text-[11px] text-muted-foreground">
-                        {statusQuery.data.status.account?.auth_type === 'oauth' ? 'OAuth device flow' : 'Personal access token'}
-                        {statusQuery.data.status.account?.scopes ? ` · scopes: ${statusQuery.data.status.account.scopes}` : ''}
-                        {statusQuery.data.status.account?.connected_at ? ` · connected ${timeAgo(statusQuery.data.status.account.connected_at)}` : ''}
+                        {[
+                          statusQuery.data.status.account?.auth_type === 'oauth' ? t('github.connection.authOauth') : t('github.connection.authPat'),
+                          statusQuery.data.status.account?.scopes
+                            ? t('github.connection.scopes', { scopes: statusQuery.data.status.account.scopes })
+                            : null,
+                          statusQuery.data.status.account?.connected_at
+                            ? t('github.connection.connectedAt', { time: timeAgo(statusQuery.data.status.account.connected_at) })
+                            : null,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
                       </p>
                     </div>
                     <div className="ml-auto flex gap-2">
                       <Button variant="outline" size="sm" onClick={() => void reposQuery.refetch()} loading={reposQuery.isFetching}>
-                        <RefreshCw /> Reload repositories
+                        <RefreshCw /> {t('github.connection.reloadRepos')}
                       </Button>
                       <Button variant="destructive-outline" size="sm" onClick={() => setDisconnectOpen(true)}>
-                        Disconnect
+                        {t('github.connection.disconnect')}
                       </Button>
                     </div>
                   </div>
                 ) : (
                   <div className="grid gap-4 lg:grid-cols-2">
                     <div className="space-y-2">
-                      <p className="text-[12.5px] font-medium">Personal Access Token</p>
+                      <p className="text-[12.5px] font-medium">{t('github.token.title')}</p>
                       <p className="text-[11px] text-muted-foreground">
-                        Required scopes: {statusQuery.data.status.required_scopes.join(', ')}. A fine-grained token with repository contents write access is
-                        sufficient.
+                        {t('github.token.scopesHint', { scopes: statusQuery.data.status.required_scopes.join(', ') })}
                       </p>
                       <Input
                         type="password"
                         autoComplete="off"
                         value={token}
                         onChange={(e) => setToken(e.target.value)}
-                        placeholder="ghp_… or github_pat_…"
+                        placeholder={t('github.token.placeholder')}
                       />
                       <Button size="sm" onClick={() => connectMutation.mutate()} loading={connectMutation.isPending} disabled={!token.trim()}>
-                        <KeyRound /> Connect with token
+                        <KeyRound /> {t('github.token.connect')}
                       </Button>
                       <p className="text-[10.5px] text-muted-foreground">{statusQuery.data.status.setup_hint}</p>
                     </div>
 
                     <div className="space-y-2 rounded-md border border-border/70 bg-muted/20 px-3 py-2.5">
-                      <p className="text-[12.5px] font-medium">OAuth device flow</p>
+                      <p className="text-[12.5px] font-medium">{t('github.device.title')}</p>
                       {!statusQuery.data.status.device_flow_enabled && (
                         <>
-                          <p className="text-[11px] text-muted-foreground">
-                            Device flow requires your own GitHub OAuth App client ID. ReadSage never ships or invents one.
-                          </p>
+                          <p className="text-[11px] text-muted-foreground">{t('github.device.requiresClientId')}</p>
                           <p className="text-[10.5px] text-muted-foreground">
-                            Set <code className="rounded bg-muted px-1 py-0.5 font-mono">READSAGE_GITHUB_CLIENT_ID</code> before starting the backend, then reload this
-                            page.
+                            {renderWithInlineCode(
+                              t('github.device.envHint', { envVar: CODE_MARKER }),
+                              'READSAGE_GITHUB_CLIENT_ID',
+                              'rounded bg-muted px-1 py-0.5 font-mono',
+                            )}
                           </p>
                           <a href={statusQuery.data.status.device_flow_docs} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-[11px] text-accent hover:underline">
-                            GitHub device flow documentation <ExternalLink className="h-3 w-3" />
+                            {t('github.device.docsLink')} <ExternalLink className="h-3 w-3" />
                           </a>
                         </>
                       )}
                       {statusQuery.data.status.device_flow_enabled && !deviceFlow && (
                         <>
-                          <p className="text-[11px] text-muted-foreground">Start a flow, open the verification page and enter the one-time code shown here.</p>
+                          <p className="text-[11px] text-muted-foreground">{t('github.device.startHint')}</p>
                           <Button size="sm" variant="outline" onClick={() => deviceStart.mutate()} loading={deviceStart.isPending}>
-                            <Github /> Start device flow
+                            <Github /> {t('github.device.start')}
                           </Button>
                         </>
                       )}
@@ -279,12 +319,14 @@ export function GithubPage() {
                           <div className="flex items-center gap-2">
                             <code className="rounded-md border border-primary/40 bg-primary/10 px-3 py-1.5 font-mono text-lg tracking-[0.25em] text-primary">{deviceFlow.user_code}</code>
                             <a href={deviceFlow.verification_uri} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-[11px] text-accent hover:underline">
-                              Open {deviceFlow.verification_uri} <ArrowUpRight className="h-3 w-3" />
+                              {t('github.device.openUri', { uri: deviceFlow.verification_uri })} <ArrowUpRight className="h-3 w-3" />
                             </a>
                           </div>
-                          <p className="text-[10.5px] text-muted-foreground">Expires in {Math.round(deviceFlow.expires_in / 60)} minutes. Poll after authorising.</p>
+                          <p className="text-[10.5px] text-muted-foreground">
+                            {t('github.device.expires', { minutes: Math.round(deviceFlow.expires_in / 60) })}
+                          </p>
                           <Button size="sm" onClick={() => devicePoll.mutate(deviceFlow.device_code)} loading={devicePoll.isPending}>
-                            {devicePoll.isPending ? <Loader2 className="animate-spin" /> : <RefreshCw />} I have authorised — check
+                            {devicePoll.isPending ? <Loader2 className="animate-spin" /> : <RefreshCw />} {t('github.device.check')}
                           </Button>
                         </div>
                       )}
@@ -299,17 +341,17 @@ export function GithubPage() {
               <div className="grid gap-4 xl:grid-cols-[360px_minmax(0,1fr)]">
                 <Card className="min-h-[280px]">
                   <CardHeader>
-                    <CardTitle>Repositories</CardTitle>
-                    <CardDescription>Visible to the connected account.</CardDescription>
+                    <CardTitle>{t('github.repos.title')}</CardTitle>
+                    <CardDescription>{t('github.repos.description')}</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-2">
                     <div className="relative">
                       <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
-                      <Input value={repoSearch} onChange={(e) => setRepoSearch(e.target.value)} placeholder="Filter repositories…" className="pl-8" />
+                      <Input value={repoSearch} onChange={(e) => setRepoSearch(e.target.value)} placeholder={t('github.repos.filterPlaceholder')} className="pl-8" />
                     </div>
-                    {reposQuery.isLoading && <LoadingBlock label="Loading repositories…" />}
+                    {reposQuery.isLoading && <LoadingBlock label={t('github.repos.loading')} />}
                     {reposQuery.isError && <ErrorState message={(reposQuery.error as Error).message} onRetry={() => void reposQuery.refetch()} />}
-                    {reposQuery.data && filteredRepos.length === 0 && <p className="py-4 text-center text-[11.5px] text-muted-foreground">No repositories match.</p>}
+                    {reposQuery.data && filteredRepos.length === 0 && <p className="py-4 text-center text-[11.5px] text-muted-foreground">{t('github.repos.noMatches')}</p>}
                     <div className="max-h-[420px] space-y-1 overflow-y-auto pr-1">
                       {filteredRepos.map((repo) => (
                         <button
@@ -340,22 +382,22 @@ export function GithubPage() {
 
                 <Card>
                   <CardHeader>
-                    <CardTitle>Push documentation</CardTitle>
-                    <CardDescription>Preview the exact remote diff. A commit is only created after you tick the confirmation box.</CardDescription>
+                    <CardTitle>{t('github.push.title')}</CardTitle>
+                    <CardDescription>{t('github.push.description')}</CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-3">
                     {!selectedRepo && (
-                      <EmptyState icon={Github} title="Select a repository" description="Choose a repository on the left to preview and push a documentation file." />
+                      <EmptyState icon={Github} title={t('github.push.selectRepoTitle')} description={t('github.push.selectRepoDescription')} />
                     )}
                     {selectedRepo && (
                       <>
                         <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-4">
                           <div className="space-y-1 xl:col-span-2">
-                            <Label>Project</Label>
+                            <Label>{t('github.push.project')}</Label>
                             <ProjectPicker />
                           </div>
                           <div className="space-y-1 xl:col-span-2">
-                            <Label htmlFor="push-document">Document</Label>
+                            <Label htmlFor="push-document">{t('github.push.document')}</Label>
                             <Select
                               id="push-document"
                               value={documentId}
@@ -364,24 +406,24 @@ export function GithubPage() {
                                 setPreview(null);
                               }}
                             >
-                              <option value="">Select a saved document</option>
+                              <option value="">{t('github.push.selectDocument')}</option>
                               {documents.map((doc) => (
                                 <option key={doc.id} value={doc.id}>
-                                  {doc.filename} · v{doc.version}
+                                  {t('github.push.documentOption', { filename: doc.filename, version: doc.version })}
                                 </option>
                               ))}
                             </Select>
                           </div>
                           <div className="space-y-1">
-                            <Label htmlFor="push-branch">Branch</Label>
+                            <Label htmlFor="push-branch">{t('github.push.branch')}</Label>
                             <Input id="push-branch" value={branch} onChange={(e) => { setBranch(e.target.value); setPreview(null); }} placeholder={selectedRepo.default_branch} />
                           </div>
                           <div className="space-y-1">
-                            <Label htmlFor="push-filename">Filename</Label>
+                            <Label htmlFor="push-filename">{t('github.push.filename')}</Label>
                             <Input id="push-filename" value={filename} onChange={(e) => { setFilename(e.target.value); setPreview(null); }} placeholder="README.md" className="font-mono" />
                           </div>
                           <div className="space-y-1 md:col-span-2 xl:col-span-2">
-                            <Label htmlFor="push-message">Commit message</Label>
+                            <Label htmlFor="push-message">{t('github.push.commitMessage')}</Label>
                             <Input id="push-message" value={message} onChange={(e) => setMessage(e.target.value)} />
                           </div>
                         </div>
@@ -394,7 +436,9 @@ export function GithubPage() {
                             <GitBranch className="h-2.5 w-2.5" /> {branch || selectedRepo.default_branch}
                           </Badge>
                           {branchesQuery.data && (
-                            <span className="text-[10.5px] text-muted-foreground">{formatNumber(branchesQuery.data.branches.length)} branches available</span>
+                            <span className="text-[10.5px] text-muted-foreground">
+                              {t('github.push.branchesAvailable', { count: formatNumber(branchesQuery.data.branches.length) })}
+                            </span>
                           )}
                           <Button
                             size="sm"
@@ -403,28 +447,32 @@ export function GithubPage() {
                             loading={previewMutation.isPending}
                             disabled={!projectId || !documentId}
                           >
-                            <GitCommit /> Preview diff
+                            <GitCommit /> {t('github.push.previewDiff')}
                           </Button>
                         </div>
-                        {!projectId && <p className="text-[11px] text-warning">Import a project first so ReadSage has a document to push.</p>}
-                        {projectId && !documentId && <p className="text-[11px] text-muted-foreground">Select a saved document to build the remote diff.</p>}
+                        {!projectId && <p className="text-[11px] text-warning">{t('github.push.importFirst')}</p>}
+                        {projectId && !documentId && <p className="text-[11px] text-muted-foreground">{t('github.push.selectDocumentHint')}</p>}
 
-                        {previewMutation.isError && <Alert variant="danger" title="Preview failed">{(previewMutation.error as Error).message}</Alert>}
+                        {previewMutation.isError && <Alert variant="danger" title={t('github.push.previewFailed')}>{(previewMutation.error as Error).message}</Alert>}
                         {preview && (
                           <div className="space-y-2 rounded-md border border-border">
                             <div className="flex flex-wrap items-center gap-2 border-b border-border bg-muted/30 px-3 py-2">
-                              <Badge variant={preview.status === 'create' ? 'success' : preview.status === 'update' ? 'warning' : 'outline'}>{preview.status}</Badge>
+                              <Badge variant={preview.status === 'create' ? 'success' : preview.status === 'update' ? 'warning' : 'outline'}>
+                                {t(PREVIEW_STATUS_KEYS[preview.status])}
+                              </Badge>
                               <span className="font-mono text-[11px]">{preview.filename}</span>
                               <span className="text-[10.5px] text-muted-foreground">
                                 +{formatNumber(preview.additions)} / −{formatNumber(preview.deletions)}
                               </span>
                               <span className="ml-auto text-[10.5px] text-muted-foreground">
-                                {preview.remote_exists ? `remote ${preview.remote_sha?.slice(0, 7) ?? 'unknown'}` : 'new remote file'}
+                                {preview.remote_exists
+                                  ? t('github.push.preview.remote', { sha: preview.remote_sha?.slice(0, 7) ?? t('github.push.preview.unknown') })
+                                  : t('github.push.preview.newRemote')}
                               </span>
                             </div>
                             <UnifiedDiffView diff={preview.diff} className="max-h-[320px] rounded-none border-0" />
                             {preview.status === 'unchanged' ? (
-                              <p className="px-3 py-2 text-[11.5px] text-muted-foreground">The remote file is identical to the local document. Nothing to push.</p>
+                              <p className="px-3 py-2 text-[11.5px] text-muted-foreground">{t('github.push.preview.unchanged')}</p>
                             ) : (
                               <div className="space-y-2 border-t border-border px-3 py-2.5">
                                 <label className="flex items-start gap-2 text-[11.5px]">
@@ -433,15 +481,19 @@ export function GithubPage() {
                                 </label>
                                 <div className="flex flex-wrap items-center gap-2">
                                   <Button size="sm" onClick={() => pushMutation.mutate()} loading={pushMutation.isPending} disabled={!confirmed}>
-                                    <UploadCloud /> Confirm & push commit
+                                    <UploadCloud /> {t('github.push.confirmPush')}
                                   </Button>
                                   {preview.remote_html_url && (
                                     <a href={preview.remote_html_url} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-[11px] text-accent hover:underline">
-                                      View remote file <ExternalLink className="h-3 w-3" />
+                                      {t('github.push.viewRemote')} <ExternalLink className="h-3 w-3" />
                                     </a>
                                   )}
                                   <span className="text-[10.5px] text-muted-foreground">
-                                    Expected remote SHA: <code className="font-mono">{preview.remote_sha?.slice(0, 12) ?? 'none (create)'}</code>
+                                    {renderWithInlineCode(
+                                      t('github.push.expectedSha', { sha: CODE_MARKER }),
+                                      preview.remote_sha?.slice(0, 12) ?? t('github.push.noSha'),
+                                      'font-mono',
+                                    )}
                                   </span>
                                 </div>
                               </div>
@@ -450,9 +502,9 @@ export function GithubPage() {
                         )}
 
                         {pushedUrl && (
-                          <Alert variant="success" title="Commit created">
+                          <Alert variant="success" title={t('github.push.commitCreated')}>
                             <a href={pushedUrl} target="_blank" rel="noreferrer noopener" className="inline-flex items-center gap-1 text-accent hover:underline">
-                              Open the file on GitHub <ExternalLink className="h-3 w-3" />
+                              {t('github.push.openOnGithub')} <ExternalLink className="h-3 w-3" />
                             </a>
                           </Alert>
                         )}
@@ -465,21 +517,21 @@ export function GithubPage() {
 
             <Card>
               <CardHeader>
-                <CardTitle>Safety model</CardTitle>
-                <CardDescription>What ReadSage will and will not do with GitHub.</CardDescription>
+                <CardTitle>{t('github.safety.title')}</CardTitle>
+                <CardDescription>{t('github.safety.description')}</CardDescription>
               </CardHeader>
               <CardContent className="grid gap-3 text-[11.5px] text-muted-foreground md:grid-cols-3">
                 <div className="flex items-start gap-2 rounded-md border border-border/70 px-3 py-2">
                   <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-success" />
-                  Tokens are stored server-side and only used for GitHub API calls from the local backend.
+                  {t('github.safety.tokens')}
                 </div>
                 <div className="flex items-start gap-2 rounded-md border border-border/70 px-3 py-2">
                   <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-success" />
-                  The remote diff is always shown before a commit. The push call includes the reviewed remote SHA to detect concurrent changes.
+                  {t('github.safety.diff')}
                 </div>
                 <div className="flex items-start gap-2 rounded-md border border-border/70 px-3 py-2">
                   <Lock className="mt-0.5 h-4 w-4 shrink-0 text-success" />
-                  No repository code is cloned and executed. GitHub imports download an archive snapshot only.
+                  {t('github.safety.noExec')}
                 </div>
               </CardContent>
             </Card>
@@ -490,20 +542,20 @@ export function GithubPage() {
       <Dialog
         open={disconnectOpen}
         onOpenChange={setDisconnectOpen}
-        title="Disconnect GitHub?"
-        description="The stored token is deleted from the credential store. Imported projects and documents remain on disk."
+        title={t('github.disconnect.title')}
+        description={t('github.disconnect.description')}
         footer={
           <>
             <Button variant="ghost" onClick={() => setDisconnectOpen(false)} disabled={disconnectMutation.isPending}>
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button variant="destructive" onClick={() => disconnectMutation.mutate()} loading={disconnectMutation.isPending}>
-              Disconnect
+              {t('github.connection.disconnect')}
             </Button>
           </>
         }
       >
-        <p className="text-[12px] text-muted-foreground">You can reconnect at any time with a PAT or the device flow.</p>
+        <p className="text-[12px] text-muted-foreground">{t('github.disconnect.body')}</p>
       </Dialog>
     </div>
   );
