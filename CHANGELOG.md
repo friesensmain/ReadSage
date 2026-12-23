@@ -54,6 +54,9 @@ Documentation quality, internationalization and interface refinements. No new ge
 - Clarified test-coverage wording in README and `docs/LIMITATIONS.md`: ReadSage's REST API is covered by the 183-test
   backend suite, the 18/18 live smoke test and the Playwright E2E run; only live third-party provider/GitHub calls
   were mocked because no real keys/accounts were available in the build environment.
+- Added a Screenshots gallery to the README with 12 product screenshots under `docs/screenshots/` (Dashboard, project
+  workspace, Explorer, Studio plan/preview/skills/templates, Auditor, Connections, Settings, Turkish UI with White
+  theme and Dark red theme).
 
 ### Tests
 

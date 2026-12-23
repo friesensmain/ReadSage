@@ -43,6 +43,7 @@ fallback). Everything stays on your machine except the repository evidence you e
 
 ## Table of contents
 
+- [Screenshots](#screenshots)
 - [Features](#features)
 - [Architecture](#architecture)
 - [Quick start](#quick-start)
@@ -56,6 +57,23 @@ fallback). Everything stays on your machine except the repository evidence you e
 - [Known limitations & honest status](#known-limitations--honest-status)
 - [Documentation](#documentation)
 - [License](#license)
+
+---
+
+## Screenshots
+
+Captured from a local ReadSage `0.1.1` instance running against an imported snapshot of this repository (English UI,
+Navy theme unless noted). No provider or GitHub calls were made: the provider shown in Connections uses a placeholder
+key, and the evidence preview was never sent.
+
+| | |
+|:--:|:--:|
+| [![Dashboard](docs/screenshots/01-dashboard.png)](docs/screenshots/01-dashboard.png)<br/>**Dashboard** — imported projects, catalog counts and recent generations at a glance. | [![Project workspace](docs/screenshots/02-project-workspace.png)](docs/screenshots/02-project-workspace.png)<br/>**Project workspace** — static analysis summary, stack, latest audit and quick actions. |
+| [![Repository Explorer](docs/screenshots/03-explorer.png)](docs/screenshots/03-explorer.png)<br/>**Repository Explorer** — read-only file tree and Monaco viewer for the indexed snapshot. | [![Documentation Studio](docs/screenshots/04-studio-plan.png)](docs/screenshots/04-studio-plan.png)<br/>**Documentation Studio** — deterministic skill plan with sequential specialists chosen from repository evidence. |
+| [![Evidence preview](docs/screenshots/05-evidence-preview.png)](docs/screenshots/05-evidence-preview.png)<br/>**Evidence preview** — exact files, characters and redactions shown before any AI transmission. | [![Documentation Auditor](docs/screenshots/06-auditor.png)](docs/screenshots/06-auditor.png)<br/>**Documentation Auditor** — heuristic quality scores and findings with explicit limitations. |
+| [![Connections](docs/screenshots/07-connections.png)](docs/screenshots/07-connections.png)<br/>**Connections** — AI providers and GitHub; credentials stay local and only masked hints are shown. | [![Settings](docs/screenshots/08-settings.png)](docs/screenshots/08-settings.png)<br/>**Settings** — appearance, language, generation preferences and local runtime details. |
+| [![Studio skills](docs/screenshots/09-studio-skills.png)](docs/screenshots/09-studio-skills.png)<br/>**Studio skills** — evidence-backed specialists and stages for the current task. | [![Studio templates](docs/screenshots/10-studio-templates.png)](docs/screenshots/10-studio-templates.png)<br/>**Studio templates** — 12 README templates with live preview, structure and conventions. |
+| [![Turkish interface](docs/screenshots/11-turkish-white-theme.png)](docs/screenshots/11-turkish-white-theme.png)<br/>**Turkish interface, White theme** — one of 9 interface languages and 4 color themes. | [![Dark red theme](docs/screenshots/12-dark-red-dashboard.png)](docs/screenshots/12-dark-red-dashboard.png)<br/>**Dark red theme** — Dashboard with the alternative dark accent palette. |
 
 ---
 
