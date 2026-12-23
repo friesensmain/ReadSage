@@ -14,6 +14,13 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="MIT license" /></a>
 </p>
 
+<p align="center">
+  <a href="https://github.com/friesensmain/ReadSage">Repository</a> ·
+  <a href="https://github.com/friesensmain/ReadSage/issues">Issues</a> ·
+  <a href="https://github.com/friesensmain/ReadSage/releases">Releases</a> ·
+  <a href="CHANGELOG.md">Changelog</a>
+</p>
+
 ---
 
 ReadSage imports a repository snapshot (ZIP, local folder, files, or GitHub), analyses it **statically**, lets a
@@ -575,6 +582,7 @@ ReadSage/
 ├─ examples/sample-python-api/   fixture FastAPI project used by tests and smoke imports
 ├─ scripts/                 start.ps1, start.sh, smoke_test.py, make_sample_zip.py
 ├─ docs/                    ARCHITECTURE.md, SECURITY.md, AI_SKILLS.md, LIMITATIONS.md, logo.png
+├─ AGENTS.md                coding-agent guide: architecture, commands, i18n and safety rules
 ├─ .github/                 CI workflow, issue templates, PR template
 ├─ README.md · LICENSE · CONTRIBUTING.md · CODE_OF_CONDUCT.md · SECURITY.md · CHANGELOG.md
 ├─ .env.example · .gitignore · Makefile
@@ -627,6 +635,7 @@ ReadSage/
 - [docs/SECURITY.md](docs/SECURITY.md) — threat model and controls
 - [docs/LIMITATIONS.md](docs/LIMITATIONS.md) - heuristic caveats and third-party integration test coverage
 - [CONTRIBUTING.md](CONTRIBUTING.md) — development setup, checks and PR expectations
+- [AGENTS.md](AGENTS.md) — guide for AI coding agents (Codex, Claude Code, Cursor, …)
 - [CHANGELOG.md](CHANGELOG.md) — release notes
 - [SECURITY.md](SECURITY.md) — vulnerability reporting
 

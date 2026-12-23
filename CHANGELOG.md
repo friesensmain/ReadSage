@@ -47,6 +47,10 @@ Documentation quality, internationalization and interface refinements. No new ge
 
 ### Documentation
 
+- Added `AGENTS.md`: a guide for AI coding agents covering architecture, commands, verification steps, i18n and
+  safety rules.
+- Added repository homepage/issue metadata to `frontend/package.json` and a quick links row (Repository, Issues,
+  Releases, Changelog) to the README header.
 - Clarified test-coverage wording in README and `docs/LIMITATIONS.md`: ReadSage's REST API is covered by the 183-test
   backend suite, the 18/18 live smoke test and the Playwright E2E run; only live third-party provider/GitHub calls
   were mocked because no real keys/accounts were available in the build environment.
