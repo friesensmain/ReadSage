@@ -1,7 +1,8 @@
 # Limitations and honest status
 
-This page records what is implemented, what has been verified, and what remains heuristic or untested. It is meant to
-be read alongside the README's *Testing* and *Known limitations* sections.
+This page records what is implemented, what has been verified (including the ReadSage API surface), and what remains
+heuristic or was only exercised against mocked third-party responses. It is meant to be read alongside the README's
+*Testing* and *Known limitations* sections.
 
 ## Verified in the build environment
 
@@ -21,7 +22,11 @@ be read alongside the README's *Testing* and *Known limitations* sections.
   tab, Connections → AI Providers, Studio Templates preview, Settings persistence and theme switching, and command
   palette navigation.
 
-## Not verified live
+## Third-party live integrations (API itself is tested)
+
+The ReadSage REST API is verified by the backend pytest suite, the 18/18 live smoke test and the browser E2E run. The
+table below records which **third-party** live calls were not exercised because no real provider keys or GitHub
+account were available; all of those calls are covered by mocked HTTP transport tests and fake adapters.
 
 | Area | What is covered by tests | What was not exercised live |
 | --- | --- | --- |

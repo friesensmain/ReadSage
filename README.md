@@ -24,11 +24,13 @@ saves documentation — README, CONTRIBUTING, CHANGELOG, SECURITY, CODE_OF_CONDU
 Repository code is **never executed**. API keys live in your operating system credential store (or an encrypted local
 fallback). Everything stays on your machine except the repository evidence you explicitly confirm for an AI call.
 
-> **Honest status:** the backend and frontend are implemented and tested. Automated tests cover the API with fake
-> providers (`httpx.MockTransport`), the full UI data flow with mocked HTTP/SSE, a live smoke test, and a real-browser
-> Playwright run against the production build. **No live AI provider or live GitHub account was available in the build
-> environment**, so real paid-provider responses, real GitHub pushes and the device flow have not been exercised
-> end-to-end. See [Known limitations](#known-limitations--honest-status).
+> **Test status:** ReadSage's own REST API is tested. **183 backend pytest tests** exercise every route (health,
+> catalog/languages, projects, import/analysis, documents/history, providers, GitHub, settings, backup/restore/reset,
+> skill plan, generation preview/generate/improve/regenerate-section, audit, verification); an **18/18 live smoke
+> test** runs against the real backend and production build; and a real-browser **Playwright E2E** run covers the main
+> user flows. Outbound calls to third-party AI providers and GitHub are tested with `httpx.MockTransport` and a fake
+> AI adapter; live calls with real provider keys or a real GitHub account were not exercised in the build environment.
+> See [Testing](#testing) and [Known limitations](#known-limitations--honest-status).
 
 ---
 
@@ -513,16 +515,22 @@ reload, theme switching (White → Navy), and command palette navigation — wit
 > a preinstalled Chromium build (see `playwright.config.ts`); on a clean machine run `npx playwright install chromium`
 > first and do not set that variable. In CI this is handled by `.github/workflows/ci.yml`.
 
-### What was **not** tested live
+### Tested API coverage and third-party mocks
 
-- Real API calls to OpenRouter, DeepSeek, OpenAI, Gemini or Anthropic (no keys in the environment). Provider HTTP
-  behaviour is covered by mocked transport tests and a fake adapter for the generation pipeline.
-- Real GitHub API operations (PAT login, repository listing, branches, push preview commit request, actual push) and
-  the device-flow browser round-trip. These are covered by mocked GitHub tests only.
-- Full AI generation inside the browser E2E (the UI streaming path is covered by the frontend Vitest test with mocked
-  HTTP; the backend pipeline is covered by pytest with a fake adapter).
-- Automated backup **restore** and workspace **reset** inside the browser are not part of the E2E script (backup
-  download, typed-DELETE gating and restore/reset endpoints are covered by backend tests and component logic).
+- **ReadSage REST API — tested.** Every endpoint is covered by the 183-test pytest suite over ASGI and by the 18/18
+  live smoke test against the running backend; the main user flows are also exercised by the Playwright E2E run
+  against the production build.
+- **AI provider integration — tested with mocked transport.** Request/response shapes, streaming and model discovery
+  for OpenRouter, DeepSeek, OpenAI, Gemini and Anthropic are verified with `httpx.MockTransport`; the generation
+  pipeline is verified with a fake adapter. Live calls to the external provider APIs with real keys were not exercised
+  in the build environment.
+- **GitHub integration — tested with mocked HTTP.** PAT connection, repository listing, branches, push preview, push
+  requirements and the device-flow state machine are verified with mocked GitHub HTTP responses. Real calls to the
+  GitHub API with a real account were not exercised in the build environment.
+- **Full AI generation inside the browser E2E:** the UI streaming path is covered by the frontend Vitest test with
+  mocked HTTP/SSE, and the backend pipeline is covered by pytest with a fake adapter.
+- **Backup restore / workspace reset in the browser:** the endpoints and UI logic are covered by backend tests and
+  component logic; the click-through is not part of the E2E script.
 
 ---
 
@@ -576,9 +584,10 @@ ReadSage/
 
 ## Known limitations & honest status
 
-- **No live-provider / live-GitHub verification in this environment.** Everything is implemented and mock/fake-tested,
-  but real external API behaviour (rate limits, provider-specific streaming quirks, model availability, GitHub token
-  scopes or OAuth app configuration) has not been observed live. Treat first live use as a shakedown.
+- **Third-party live calls were not exercised in this environment.** ReadSage's own API is covered by the backend
+  suite, live smoke test and Playwright E2E, and outbound provider/GitHub HTTP behaviour is covered by mocked
+  transport tests. Real external API behaviour (rate limits, provider-specific streaming quirks, model availability,
+  GitHub token scopes or OAuth app configuration) has not been observed live; treat first live use as a shakedown.
 - **Desktop packaging is not included.** ReadSage runs as a local web application served from `127.0.0.1:8765`
   (with launcher scripts). There is no Electron/Tauri installer, auto-update or native menu.
 - **Static heuristics, not ground truth.** Language/framework/route detection, verification and audit scores are
@@ -616,7 +625,7 @@ ReadSage/
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — components, data model, storage layout, request flow, design choices
 - [docs/AI_SKILLS.md](docs/AI_SKILLS.md) — specialists, evidence-based selection, sequential pipeline, recovery rules
 - [docs/SECURITY.md](docs/SECURITY.md) — threat model and controls
-- [docs/LIMITATIONS.md](docs/LIMITATIONS.md) — heuristic caveats and untested integrations
+- [docs/LIMITATIONS.md](docs/LIMITATIONS.md) - heuristic caveats and third-party integration test coverage
 - [CONTRIBUTING.md](CONTRIBUTING.md) — development setup, checks and PR expectations
 - [CHANGELOG.md](CHANGELOG.md) — release notes
 - [SECURITY.md](SECURITY.md) — vulnerability reporting

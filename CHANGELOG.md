@@ -45,6 +45,12 @@ Documentation quality, internationalization and interface refinements. No new ge
 - Studio header actions are hidden on non-generate tabs so Save/Generate no longer appear without a project workspace.
 - `PATCH /api/settings` OpenAPI summary now mentions the default document language.
 
+### Documentation
+
+- Clarified test-coverage wording in README and `docs/LIMITATIONS.md`: ReadSage's REST API is covered by the 183-test
+  backend suite, the 18/18 live smoke test and the Playwright E2E run; only live third-party provider/GitHub calls
+  were mocked because no real keys/accounts were available in the build environment.
+
 ### Tests
 
 - Backend: **183 pytest tests passed**; `ruff check app tests` clean; `mypy app --ignore-missing-imports` clean (63
