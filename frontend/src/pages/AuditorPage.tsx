@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -57,6 +57,24 @@ export function AuditorPage() {
   const [category, setCategory] = useState('all');
   const [improved, setImproved] = useState<GenerationResult | null>(null);
   const [improvedOpen, setImprovedOpen] = useState(false);
+  const previousProjectRef = useRef<string | null | undefined>(undefined);
+
+  // Clear document, audit and improvement state when the active project changes.
+  useEffect(() => {
+    const previous = previousProjectRef.current;
+    previousProjectRef.current = projectId;
+    if (previous === undefined || (previous === null && projectId !== null)) return;
+    if (previous === projectId) return;
+    setDocType('readme');
+    setDocumentId('');
+    setContent('');
+    setAudit(null);
+    setAuditId(null);
+    setSeverity('all');
+    setCategory('all');
+    setImproved(null);
+    setImprovedOpen(false);
+  }, [projectId]);
 
   useEffect(() => {
     if (!template && templates.data?.templates.length) setTemplate(templates.data.templates[0].id);
@@ -72,7 +90,7 @@ export function AuditorPage() {
   const documentQuery = useQuery({
     queryKey: queryKeys.document(documentId),
     queryFn: () => api.document(documentId),
-    enabled: Boolean(documentId),
+    enabled: Boolean(documentId) && documents.some((d) => d.id === documentId),
   });
 
   useEffect(() => {

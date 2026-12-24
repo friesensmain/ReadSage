@@ -15,8 +15,9 @@ from app.documentation.languages import language_payload
 from app.documentation.sections import DOC_TYPE_ORDER, DOC_TYPES
 from app.documentation.templates import TEMPLATES, TEMPLATES_BY_ID, render_template_preview
 from app.github.service import github_connection_state
-from app.models import Document, Generation, Project, ProviderConfig
+from app.models import Document, Generation, Project
 from app.services.credentials import get_credential_store
+from app.services.providers import usable_default_config
 
 router = APIRouter(tags=["meta"])
 
@@ -25,11 +26,7 @@ router = APIRouter(tags=["meta"])
 def health(db: Session = Depends(get_db)) -> dict[str, Any]:
     settings = get_settings()
     store = get_credential_store()
-    default = db.scalar(select(ProviderConfig).where(ProviderConfig.is_default.is_(True)))
-    if default is None:
-        default = db.scalar(
-            select(ProviderConfig).where(ProviderConfig.default_model.is_not(None)).order_by(ProviderConfig.updated_at.desc())
-        )
+    default = usable_default_config(db)
     return {
         "status": "ok",
         "name": settings.app_name,
@@ -38,7 +35,7 @@ def health(db: Session = Depends(get_db)) -> dict[str, Any]:
         "port": settings.port,
         "credential_backend": store.backend,
         "uses_os_credential_store": store.using_os_store,
-        "ai_configured": bool(default and default.default_model and store.has(f"provider:{default.provider}")),
+        "ai_configured": bool(default),
         "default_provider": default.provider if default else None,
         "default_model": default.default_model if default else None,
         "github_connected": github_connection_state(db)["connected"],

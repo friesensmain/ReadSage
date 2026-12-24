@@ -134,6 +134,8 @@ class GithubPushPreviewRequest(BaseModel):
     filename: str | None = Field(default=None, max_length=200)
     content: str | None = Field(default=None, max_length=400_000)
     branch: str | None = Field(default=None, max_length=200)
+    owner: str | None = Field(default=None, max_length=100)
+    repo: str | None = Field(default=None, max_length=100)
 
 
 class GithubPushRequest(BaseModel):
@@ -141,6 +143,8 @@ class GithubPushRequest(BaseModel):
     document_id: str | None = None
     filename: str | None = Field(default=None, max_length=200)
     branch: str | None = Field(default=None, max_length=200)
+    owner: str | None = Field(default=None, max_length=100)
+    repo: str | None = Field(default=None, max_length=100)
     message: str = Field(min_length=3, max_length=200)
     expected_remote_sha: str | None = None
     confirm: bool = False

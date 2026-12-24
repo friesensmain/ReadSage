@@ -77,6 +77,46 @@ describe('ProvidersPage', () => {
     expect(await screen.findByText('DeepSeek saved')).toBeInTheDocument();
   });
 
+  it('sends an explicit is_default=false when unchecking the global default on an existing provider', async () => {
+    const { calls } = mockFetch([
+      [
+        '/api/providers/openrouter',
+        (_url, init) => {
+          if (init.method === 'PATCH') {
+            return jsonResponse({
+              provider: providerState({
+                configured: true,
+                has_api_key: true,
+                default_model: 'acme/model-1',
+                is_default: false,
+              }),
+            });
+          }
+          return undefined;
+        },
+      ],
+      ['/api/providers', () => jsonResponse(providersEnvelope())],
+      ['/api/health', () => jsonResponse(healthEnvelope())],
+    ]);
+    const user = userEvent.setup();
+    renderWithProviders(<ProvidersPage />, { route: '/providers' });
+
+    await screen.findByRole('heading', { name: 'OpenRouter' });
+    await user.click(screen.getAllByRole('button', { name: 'Edit' })[0]);
+    const dialog = await screen.findByRole('dialog');
+    const toggle = within(dialog).getByRole('switch', { name: /global default/i });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+    await user.click(toggle);
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    await user.click(within(dialog).getByRole('button', { name: 'Save configuration' }));
+
+    await waitFor(() => {
+      const patch = calls.find((call) => call.url === '/api/providers/openrouter' && call.init.method === 'PATCH');
+      expect(patch).toBeTruthy();
+      expect(requestBody(patch!)).toMatchObject({ is_default: false });
+    });
+  });
+
   it('shows an error state when the provider list cannot be loaded', async () => {
     mockFetch([['/api/providers', () => errorResponse(500, 'internal_error', 'Database unavailable')]]);
     renderWithProviders(<ProvidersPage />, { route: '/providers' });

@@ -97,8 +97,10 @@ async def github_push_preview(payload: GithubPushPreviewRequest, db: Session = D
     if local_content is None:
         raise ValidationError("No local content was provided to compare.")
     branch = payload.branch or project.source_branch or "main"
-    owner, repo = github_service.split_project_source(project)
-    remote = await github_service.get_remote_document(db, project, filename)
+    owner, repo = github_service.resolve_push_target(project, owner=payload.owner, repo=payload.repo)
+    remote = await github_service.get_remote_document(
+        db, project, filename, owner=owner, repo=repo, branch=branch
+    )
     remote_content = remote["content"] if remote else None
     if remote_content is None:
         diff_lines = list(difflib.unified_diff([], local_content.splitlines(keepends=True), fromfile=f"a/{filename} (remote: not found)", tofile=f"b/{filename} (local)", lineterm="\n"))
@@ -142,6 +144,9 @@ async def github_push(payload: GithubPushRequest, db: Session = Depends(get_db))
         raise ValidationError("A top-level documentation filename is required.")
     if doc is None:
         raise ValidationError("Save the document locally before pushing it to GitHub.")
+    target_owner, target_repo = github_service.resolve_push_target(
+        project, owner=payload.owner, repo=payload.repo
+    )
     result = await github_service.push_document(
         db,
         project,
@@ -150,5 +155,7 @@ async def github_push(payload: GithubPushRequest, db: Session = Depends(get_db))
         message=payload.message,
         branch=payload.branch or project.source_branch,
         expected_remote_sha=payload.expected_remote_sha,
+        owner=target_owner,
+        repo=target_repo,
     )
     return {"pushed": True, "result": result, "note": "A commit was created on the selected branch. No pull request was opened."}

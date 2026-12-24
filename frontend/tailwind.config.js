@@ -2,6 +2,8 @@
 export default {
   darkMode: ['class'],
   content: ['./index.html', './src/**/*.{ts,tsx}'],
+  // Theme classes are toggled dynamically via `theme-${id}` in src/stores/ui.ts.
+  safelist: ['theme-navy', 'theme-black', 'theme-white', 'theme-darkred'],
   theme: {
     extend: {
       colors: {

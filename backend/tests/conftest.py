@@ -24,6 +24,7 @@ os.environ["READSAGE_LOG_LEVEL"] = "WARNING"
 from fastapi.testclient import TestClient  # noqa: E402
 
 from app.core.config import get_settings  # noqa: E402
+from app.core.ratelimit import default_limiter, generation_limiter  # noqa: E402
 from app.database.base import Base  # noqa: E402
 from app.database.session import engine  # noqa: E402
 from app.main import app  # noqa: E402
@@ -49,6 +50,8 @@ def fresh_state():
     for name in ("credentials.enc", ".credential.key"):
         (settings.data_dir / name).unlink(missing_ok=True)
     credentials_module._store = None
+    default_limiter.reset()
+    generation_limiter.reset()
     yield
 
 

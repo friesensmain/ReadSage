@@ -10,6 +10,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ConflictError
+from app.core.time import to_iso_utc
 from app.documentation.templates import get_template
 from app.github.client import parse_github_url
 from app.github.service import import_repository
@@ -49,6 +50,8 @@ def run_analysis(db: Session, project: Project) -> Analysis:
     summary = build_analysis_summary(data)
     analysis = Analysis(project_id=project.id, data=data, summary=summary)
     db.add(analysis)
+    # Flush so the timestamp default is populated before copying it to the project.
+    db.flush()
     project.last_analyzed_at = analysis.created_at
     if data.get("repo", {}).get("description") and not project.description:
         project.description = str(data["repo"]["description"])[:1000]
@@ -98,7 +101,17 @@ def create_project_from_zip(db: Session, *, archive_name: str, data: bytes, name
             max_file_count=settings.max_file_count,
             max_single_file_bytes=settings.max_file_bytes_for_ai * 4,
         )
-        project.metadata_ = {"import_stats": {"files": len(result.extracted), "bytes": result.total_bytes, "skipped": len(result.skipped)}}
+        stats = {
+            "files": len(result.extracted),
+            "bytes": result.total_bytes,
+            "skipped": len(result.skipped),
+            "truncated": False,
+            "failures": [],
+            "failure_count": 0,
+            "partial": False,
+            "import_method": "zip",
+        }
+        project.metadata_ = {**(project.metadata_ or {}), "import_stats": stats}
         db.commit()
         return _finish_import(db, project, fallback_name=fallback, preserve_name=bool(name and name.strip()))
     except Exception:
@@ -126,7 +139,17 @@ def create_project_from_uploads(
     try:
         files_dir = reset_project_files(project.id)
         result = save_uploaded_files(files, files_dir)
-        project.metadata_ = {"import_stats": {"files": len(result.imported), "bytes": result.total_bytes, "skipped": len(result.skipped)}}
+        stats = {
+            "files": len(result.imported),
+            "bytes": result.total_bytes,
+            "skipped": len(result.skipped),
+            "truncated": False,
+            "failures": [],
+            "failure_count": 0,
+            "partial": False,
+            "import_method": "upload",
+        }
+        project.metadata_ = {**(project.metadata_ or {}), "import_stats": stats}
         db.commit()
         return _finish_import(db, project, fallback_name=fallback, preserve_name=bool(name and name.strip()))
     except Exception:
@@ -160,15 +183,21 @@ async def create_project_from_github(db: Session, *, url: str, branch: str | Non
         project.description = (result.get("description") or "")[:1000] or None
         project.name = (result.get("name") or fallback)[:200]
         project.metadata_ = {
+            **(project.metadata_ or {}),
             "import_stats": {
                 "files": result["files"],
                 "bytes": result["bytes"],
                 "skipped": result["skipped"],
                 "truncated": result["truncated"],
+                "failures": result.get("failures", []),
+                "failure_count": result.get("failure_count", 0),
+                "partial": result.get("partial", False),
+                "import_method": result.get("import_method"),
+                "fallback_reason": result.get("fallback_reason"),
                 "default_branch": result["default_branch"],
                 "private": result.get("private"),
                 "html_url": result.get("html_url"),
-            }
+            },
         }
         db.commit()
         return _finish_import(db, project, fallback_name=fallback, preserve_name=True)
@@ -221,20 +250,20 @@ def project_summary(db: Session, project: Project) -> dict[str, Any]:
         "source_branch": project.source_branch,
         "default_provider": project.default_provider,
         "default_model": project.default_model,
-        "created_at": project.created_at.isoformat() if project.created_at else None,
-        "updated_at": project.updated_at.isoformat() if project.updated_at else None,
-        "last_analyzed_at": project.last_analyzed_at.isoformat() if project.last_analyzed_at else None,
+        "created_at": to_iso_utc(project.created_at),
+        "updated_at": to_iso_utc(project.updated_at),
+        "last_analyzed_at": to_iso_utc(project.last_analyzed_at),
         "file_count": file_count,
         "document_count": doc_count,
         "generation_count": gen_count,
         "primary_language": analysis.get("primary_language") if analysis else None,
-        "languages": (analysis.get("languages") or [])[:6] if analysis else [],
-        "frameworks": (analysis.get("framework_names") or [])[:8] if analysis else [],
+        "languages": list(analysis.get("languages") or []) if analysis else [],
+        "frameworks": list(analysis.get("framework_names") or []) if analysis else [],
         "license": (analysis.get("license") or {}).get("spdx") if analysis else None,
         "has_readme": bool(((analysis or {}).get("docs") or {}).get("readme")),
         "analysis_summary": analysis_row.summary if analysis_row else None,
         "latest_audit_score": latest_audit.score if latest_audit else None,
-        "latest_audit_at": latest_audit.created_at.isoformat() if latest_audit and latest_audit.created_at else None,
+        "latest_audit_at": to_iso_utc(latest_audit.created_at) if latest_audit else None,
         "import_stats": (project.metadata_ or {}).get("import_stats") if hasattr(project, "metadata_") else None,
     }
 
@@ -258,7 +287,7 @@ def project_detail(db: Session, project: Project) -> dict[str, Any]:
         "analysis": analysis_row.data if analysis_row else None,
         "analysis_summary": analysis_row.summary if analysis_row else None,
         "analysis_history": [
-            {"id": a.id, "created_at": a.created_at.isoformat() if a.created_at else None, "summary": a.summary}
+            {"id": a.id, "created_at": to_iso_utc(a.created_at), "summary": a.summary}
             for a in analysis_history
         ],
         "documents": [document_summary(d) for d in documents],
@@ -283,8 +312,8 @@ def document_summary(doc: Document) -> dict[str, Any]:
         "template": doc.template,
         "version": doc.version,
         "content_length": len(doc.content or ""),
-        "created_at": doc.created_at.isoformat() if doc.created_at else None,
-        "updated_at": doc.updated_at.isoformat() if doc.updated_at else None,
+        "created_at": to_iso_utc(doc.created_at),
+        "updated_at": to_iso_utc(doc.updated_at),
         "last_generation_id": (doc.metadata_ or {}).get("last_generation_id"),
         "verification_summary": verification,
         "source": (doc.metadata_ or {}).get("source"),
@@ -302,7 +331,7 @@ def audit_summary(audit: AuditRun) -> dict[str, Any]:
         "doc_type": data.get("doc_type"),
         "template": data.get("template"),
         "document_filename": data.get("document_filename"),
-        "created_at": audit.created_at.isoformat() if audit.created_at else None,
+        "created_at": to_iso_utc(audit.created_at),
     }
 
 

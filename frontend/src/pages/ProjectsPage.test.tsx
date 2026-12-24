@@ -3,9 +3,29 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ProjectsPage } from '@/pages/ProjectsPage';
 import { errorResponse, jsonResponse, mockFetch, renderWithProviders, requestBody } from '@/test/utils';
-import { projectDetail } from '@/test/fixtures';
+import { projectDetail, projectSummary } from '@/test/fixtures';
 
 describe('ProjectsPage import flow', () => {
+  it('flags projects whose import finished with missing files', async () => {
+    mockFetch([
+      [
+        '/api/projects',
+        () =>
+          jsonResponse({
+            projects: [
+              projectSummary({
+                import_stats: { partial: true, failure_count: 2, truncated: false, failures: ['a', 'b'] },
+              }),
+            ],
+          }),
+      ],
+    ]);
+    renderWithProviders(<ProjectsPage />, { route: '/projects' });
+
+    expect(await screen.findByText('sample-python-api')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'Some files could not be imported' })).toBeInTheDocument();
+  });
+
   it('opens the import dialog from ?import=1 and keeps importing disabled until a source is chosen', async () => {
     mockFetch([['/api/projects', () => jsonResponse({ projects: [] })]]);
     renderWithProviders(<ProjectsPage />, { route: '/projects?import=1' });

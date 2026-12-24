@@ -34,7 +34,7 @@ backend/
   app/
     api/routes/       health (+ catalog/templates/languages), projects, documents, history, providers, github, settings
     auditor/          evidence-based heuristic scoring, categories, findings
-    core/             config, structured errors, logging/redaction, security helpers
+    core/             config, structured errors, logging/redaction, security helpers, UTC time helpers
     database/         SQLAlchemy engine/session/base
     documentation/    doc-type definitions, 12 README templates, output languages, generator helpers
     github/           GitHub REST client, OAuth device flow, service layer
@@ -47,7 +47,7 @@ backend/
     verification/     static claim/command/path verification
     main.py           FastAPI app, origin guard, security headers, SPA serving
   alembic/            migration environment + revisions (0001_initial, …)
-  tests/              pytest suite (183 tests) with fake adapters and httpx.MockTransport
+  tests/              pytest suite (210 tests) with fake adapters and httpx.MockTransport
 frontend/
   src/
     app/              router (6 nav routes + legacy redirects), query client, root
@@ -141,9 +141,11 @@ If a check cannot be run in your environment, say so explicitly in your report i
   Dashboard, Projects, Studio, Auditor, Connections, Settings.
 - Studio header actions are shown only on the Generate tab.
 - Themes are applied to `<html>` as `theme-navy` (default), `theme-black`, `theme-white` (only light theme),
-  `theme-darkred`; styling uses the CSS variables in `src/index.css`. There is no header theme toggle. The Monaco
-  theme follows the active theme in `src/components/shared/CodeEditor.tsx` (`readsage-light` for `white`,
-  `readsage-dark` otherwise). Legacy `dark`/`light` preferences migrate to `navy`/`white` in `src/stores/ui.ts`.
+  `theme-darkred`; styling uses the CSS variables in `src/index.css` (unconditional top-level rules, safelisted in
+  `tailwind.config.js`). There is no header theme toggle. Monaco themes are registered in
+  `src/components/shared/monacoThemes.ts` and mapped per app theme (`readsage-navy`, `readsage-black`,
+  `readsage-darkred`, `readsage-light`). Legacy `dark`/`light` preferences migrate to `navy`/`white` in
+  `src/stores/ui.ts`.
 - All user-facing strings go through `useTranslation()` / `t()`; see `src/i18n/README.md`.
   - English keys live in `src/i18n/locales/fragments/<area>.json` (merged by `en.ts`).
   - The 8 other locales are flat `src/i18n/locales/<code>.json` files (`tr`, `de`, `fr`, `es`, `pt`, `it`, `pl`,
@@ -167,14 +169,14 @@ If a check cannot be run in your environment, say so explicitly in your report i
 
 ## Version and docs
 
-- Version `0.1.1` is duplicated in: `backend/app/__init__.py`, `backend/app/core/config.py`,
+- Version `0.1.2` is duplicated in: `backend/app/__init__.py`, `backend/app/core/config.py`,
   `backend/pyproject.toml`, `frontend/package.json`, `frontend/package-lock.json` (root and package entry), plus
   test fixtures/assertions in `backend/tests/` and `frontend/src/lib/api.test.ts` / `frontend/src/test/fixtures.ts`.
   Bump all of them together.
 - Update `CHANGELOG.md` (Keep a Changelog format), the Testing section of `README.md` with real command results,
   and relevant `docs/` pages when behaviour, configuration or limitations change.
 - Keep documentation in English. The README test counts and command outputs must reflect runs actually performed.
-- Commit messages: concise imperative summary, e.g. `Release v0.1.1: 9-language i18n, 4 themes, simpler navigation`.
+- Commit messages: concise imperative summary, e.g. `Release v0.1.2: bug-fix sweep, GitHub import and theme fixes`.
 
 ## Common pitfalls
 
@@ -185,4 +187,7 @@ If a check cannot be run in your environment, say so explicitly in your report i
 - Treating generated or hallucinated model output as verified fact: verification status comes only from
   `app/verification/`; `unverified` means "not decidable from the snapshot".
 - Editing code under `frontend/dist` (generated) or committing build output.
-- Changing theme classes without updating `src/stores/ui.ts`, `src/index.css` and the Monaco theme mapping.
+- Changing theme classes without updating `src/stores/ui.ts`, `src/index.css`, `tailwind.config.js` safelist and
+  the Monaco theme mapping.
+- Using naive `datetime.now()` / `.isoformat()` in API payloads; use `app/core/time.py` (`now_iso`, `to_iso_utc`,
+  `parse_iso_utc`). The frontend parses timestamps with `parseUtcDate` / `formatDate` / `timeAgo` in `src/lib/utils.ts`.

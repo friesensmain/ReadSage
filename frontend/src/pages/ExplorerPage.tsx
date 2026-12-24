@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import {
@@ -90,19 +90,30 @@ export function ExplorerPage() {
   const [selectedPath, setSelectedPath] = useState<string | null>(null);
   const [search, setSearch] = useState('');
 
+  // A selected file path or search from one repository must not carry over to
+  // another repository when the active project changes.
+  useEffect(() => {
+    setSelectedPath(null);
+    setSearch('');
+  }, [projectId]);
+
   const treeQuery = useQuery({
     queryKey: queryKeys.tree(projectId ?? '', false),
     queryFn: () => api.tree(projectId ?? ''),
     enabled: Boolean(projectId),
   });
 
-  const fileQuery = useQuery({
-    queryKey: queryKeys.file(projectId ?? '', selectedPath ?? ''),
-    queryFn: () => api.file(projectId ?? '', selectedPath ?? ''),
-    enabled: Boolean(projectId && selectedPath),
-  });
-
   const flat = useMemo(() => (treeQuery.data?.tree ? flatten(treeQuery.data.tree) : []), [treeQuery.data]);
+  const activePath = useMemo(
+    () => (selectedPath && flat.some((file) => file.path === selectedPath) ? selectedPath : null),
+    [flat, selectedPath],
+  );
+
+  const fileQuery = useQuery({
+    queryKey: queryKeys.file(projectId ?? '', activePath ?? ''),
+    queryFn: () => api.file(projectId ?? '', activePath ?? ''),
+    enabled: Boolean(projectId && activePath),
+  });
   const searchResults = useMemo(() => {
     const q = search.trim().toLowerCase();
     if (!q) return [];
@@ -159,7 +170,7 @@ export function ExplorerPage() {
                       type="button"
                       onClick={() => setSelectedPath(file.path)}
                       className={`flex w-full items-center gap-1.5 rounded px-2 py-1 text-left text-[11px] ${
-                        selectedPath === file.path ? 'bg-primary/15 text-foreground' : 'text-foreground/80 hover:bg-secondary/60'
+                        activePath === file.path ? 'bg-primary/15 text-foreground' : 'text-foreground/80 hover:bg-secondary/60'
                       }`}
                     >
                       <FileCode2 className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
@@ -173,7 +184,7 @@ export function ExplorerPage() {
                     key={node.path}
                     node={node}
                     depth={0}
-                    selected={selectedPath}
+                    selected={activePath}
                     onSelect={(selected) => setSelectedPath(selected.path)}
                   />
                 ))
@@ -182,18 +193,18 @@ export function ExplorerPage() {
           </div>
 
           <div className="flex min-h-0 flex-col">
-            {!selectedPath && (
+            {!activePath && (
               <div className="flex flex-1 items-center justify-center p-6">
                 <EmptyState icon={FileCode2} title={t('explorer.selectFile.title')} description={t('explorer.selectFile.description')} className="max-w-lg" />
               </div>
             )}
-            {selectedPath && (
+            {activePath && (
               <>
                 <div className="flex flex-wrap items-center gap-2 border-b border-border bg-panel/50 px-4 py-2">
-                  <code className="min-w-0 flex-1 truncate font-mono text-[11.5px]">{selectedPath}</code>
+                  <code className="min-w-0 flex-1 truncate font-mono text-[11.5px]">{activePath}</code>
                   {fileQuery.data && (
                     <>
-                      <Badge variant="outline">{fileQuery.data.language ?? fileLanguageFromPath(selectedPath)}</Badge>
+                      <Badge variant="outline">{fileQuery.data.language ?? fileLanguageFromPath(activePath)}</Badge>
                       <span className="text-[10.5px] text-muted-foreground">{formatBytes(fileQuery.data.size)}</span>
                     </>
                   )}
@@ -202,7 +213,7 @@ export function ExplorerPage() {
                     size="icon-sm"
                     title={t('explorer.copyPath')}
                     onClick={async () => {
-                      const ok = await copyToClipboard(selectedPath);
+                      const ok = await copyToClipboard(activePath);
                       toast({ title: ok ? t('explorer.toast.copied') : t('explorer.toast.copyFailed'), variant: ok ? 'success' : 'error' });
                     }}
                   >
@@ -222,10 +233,10 @@ export function ExplorerPage() {
                   {fileQuery.data && (
                     <CodeEditor
                       value={fileQuery.data.content}
-                      language={fileQuery.data.language ?? fileLanguageFromPath(selectedPath)}
+                      language={fileQuery.data.language ?? fileLanguageFromPath(activePath)}
                       readOnly
                       height="100%"
-                      aria-label={t('explorer.contentsAriaLabel', { path: selectedPath })}
+                      aria-label={t('explorer.contentsAriaLabel', { path: activePath })}
                     />
                   )}
                 </div>

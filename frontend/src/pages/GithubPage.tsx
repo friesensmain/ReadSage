@@ -91,6 +91,16 @@ export function GithubPage({ embedded = false }: { embedded?: boolean } = {}) {
   const documents = documentsQuery.data?.documents ?? [];
   const selectedDocument = documents.find((d) => d.id === documentId);
 
+  // Project/document selection is per-project; drop any carry-over from the
+  // previously active project so a preview or document id can't leak across.
+  useEffect(() => {
+    setDocumentId('');
+    setFilename('');
+    setPreview(null);
+    setConfirmed(false);
+    setPushedUrl(null);
+  }, [projectId]);
+
   useEffect(() => {
     if (selectedRepo) setBranch(selectedRepo.default_branch || 'main');
   }, [selectedRepo]);
@@ -165,7 +175,9 @@ export function GithubPage({ embedded = false }: { embedded?: boolean } = {}) {
         project_id: projectId ?? '',
         document_id: documentId || undefined,
         filename: filename || undefined,
-        branch: branch || undefined,
+        owner: selectedRepo?.owner,
+        repo: selectedRepo?.name,
+        branch: branch || selectedRepo?.default_branch || undefined,
       }),
     onSuccess: (data) => {
       setPreview(data);
@@ -182,7 +194,9 @@ export function GithubPage({ embedded = false }: { embedded?: boolean } = {}) {
         project_id: projectId ?? '',
         document_id: documentId || undefined,
         filename: filename || undefined,
-        branch: branch || undefined,
+        owner: selectedRepo?.owner,
+        repo: selectedRepo?.name,
+        branch: branch || selectedRepo?.default_branch || undefined,
         message: message.trim() || t('github.push.defaultMessage'),
         expected_remote_sha: preview.remote_sha,
         confirm: true,
@@ -357,7 +371,12 @@ export function GithubPage({ embedded = false }: { embedded?: boolean } = {}) {
                         <button
                           key={repo.full_name}
                           type="button"
-                          onClick={() => setSelectedRepo(repo)}
+                          onClick={() => {
+                            setSelectedRepo(repo);
+                            setPreview(null);
+                            setConfirmed(false);
+                            setPushedUrl(null);
+                          }}
                           className={`block w-full rounded-md border px-2.5 py-2 text-left transition-colors ${
                             selectedRepo?.full_name === repo.full_name ? 'border-primary/40 bg-primary/10' : 'border-border/70 hover:bg-secondary/40'
                           }`}

@@ -16,9 +16,10 @@ from __future__ import annotations
 import re
 import shlex
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+from app.core.time import now_iso
 
 VERIFIED = "verified"
 PARTIAL = "partially_verified"
@@ -1037,7 +1038,7 @@ def verify_document(
     return {
         "summary": {**summary, "total": len(claims)},
         "claims": [c.to_dict() for c in claims],
-        "verified_at": datetime.now(UTC).isoformat(),
+        "verified_at": now_iso(),
         "method": "static_repository_inspection",
         "note": "Verification is static only. No generated command was executed. 'Unverified' means no evidence either way, not that the claim is wrong.",
     }

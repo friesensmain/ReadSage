@@ -399,3 +399,419 @@ def test_history_pagination_and_filters(client: TestClient, imported_project: di
     assert client.get("/api/history", params={"project_id": pid, "doc_type": "security"}).json()["total"] == 0
     with SessionLocal() as db:
         assert db.query(Generation).count() == 3
+
+
+# ---------------------------------------------------------------------------
+# v0.1.2: restore guards, verify fallback, metadata, backup and streaming
+# ---------------------------------------------------------------------------
+
+
+def test_restore_generation_rejects_section_and_improve_generations(
+    client: TestClient, imported_project: dict, use_fake
+):
+    pid = imported_project["id"]
+    use_fake(FakeAdapter(script=[BRIEF, README_V1, REVIEW_OK]))
+    generated = client.post(
+        f"/api/projects/{pid}/generate", json={"doc_type": "readme", "template": "api-backend"}
+    )
+    assert generated.status_code == 200, generated.text
+    doc_id = generated.json()["result"]["document_id"]
+
+    use_fake(FakeAdapter(script=[BRIEF, README_V2, REVIEW_OK]))
+    improved = client.post(
+        f"/api/projects/{pid}/improve", json={"doc_type": "readme", "template": "api-backend"}
+    )
+    assert improved.status_code == 200, improved.text
+
+    use_fake(FakeAdapter(script=[USAGE_SECTION, REVIEW_OK]))
+    section = client.post(
+        f"/api/projects/{pid}/regenerate-section",
+        json={"doc_type": "readme", "section": "usage", "template": "api-backend"},
+    )
+    assert section.status_code == 200, section.text
+
+    history = client.get("/api/history", params={"project_id": pid}).json()["items"]
+    by_task = {item["task"]: item for item in history}
+    assert {"generate", "improve", "section"} <= set(by_task)
+
+    for task in ("improve", "section"):
+        rejected = client.post(f"/api/history/{by_task[task]['id']}/restore")
+        assert rejected.status_code == 409
+        assert "Only full-document generations can be restored" in rejected.json()["error"]["message"]
+    detail = client.get(f"/api/history/{by_task['generate']['id']}").json()["generation"]
+    assert detail["project_name"] == imported_project["name"]
+    assert detail["created_at"].endswith("Z")
+    current = client.get(f"/api/documents/{doc_id}").json()["document"]
+    assert current["content"] == section.json()["result"]["content"]
+
+
+def test_verify_without_document_uses_most_recently_updated_document(client: TestClient, imported_project: dict):
+    from datetime import datetime, timedelta
+
+    from app.models import Document
+
+    pid = imported_project["id"]
+    base = datetime(2026, 2, 1, 12, 0, 0)
+    with SessionLocal() as db:
+        older = Document(
+            project_id=pid,
+            doc_type="readme",
+            filename="README.md",
+            title="README",
+            content="```bash\npytest -q\n```\n",
+            version=1,
+            updated_at=base,
+            created_at=base,
+        )
+        newer = Document(
+            project_id=pid,
+            doc_type="readme",
+            filename="NEWER.md",
+            title="Newer",
+            content="```bash\nnpm install\n```\n",
+            version=1,
+            updated_at=base + timedelta(hours=1),
+            created_at=base + timedelta(hours=1),
+        )
+        db.add_all([newer, older])
+        db.commit()
+
+    response = client.post(f"/api/projects/{pid}/verify", json={})
+    assert response.status_code == 200, response.text
+    claims = [claim["claim"] for claim in response.json()["verification"]["claims"]]
+    assert "npm install" in claims
+    assert "pytest -q" not in claims
+
+
+def test_generation_persists_language_at_document_creation_and_reuses_it(
+    client: TestClient, imported_project: dict, use_fake, monkeypatch
+):
+    from app.models import Document
+
+    pid = imported_project["id"]
+    use_fake(
+        FakeAdapter(
+            script=[
+                BRIEF,
+                "# TaskFlow API\n\nDies ist eine ausführliche deutsche Dokumentation für das TaskFlow-Projekt.\n",
+                REVIEW_OK,
+            ]
+        )
+    )
+    captured: dict = {}
+    original_record = generator._record_generation
+
+    def spy_record(db, project, **kwargs):
+        document_id = kwargs.get("document_id")
+        if document_id:
+            doc = db.get(Document, document_id)
+            captured["language_at_record"] = (doc.metadata_ or {}).get("language")
+        return original_record(db, project, **kwargs)
+
+    monkeypatch.setattr(generator, "_record_generation", spy_record)
+    response = client.post(
+        f"/api/projects/{pid}/generate",
+        json={"doc_type": "readme", "template": "api-backend", "language": "de"},
+    )
+    assert response.status_code == 200, response.text
+    result = response.json()["result"]
+    assert result["language"] == "de"
+    assert captured["language_at_record"] == "de"
+    with SessionLocal() as db:
+        doc = db.get(Document, result["document_id"])
+        assert doc.metadata_["language"] == "de"
+
+    # Changing the global default must not change the language of later edits
+    # to an existing document.
+    assert client.patch("/api/settings", json={"default_doc_language": "fr"}).status_code == 200
+    use_fake(
+        FakeAdapter(
+            script=[
+                BRIEF,
+                "# TaskFlow API\n\nDies ist die überarbeitete und erweiterte deutsche Dokumentation.\n",
+                REVIEW_OK,
+            ]
+        )
+    )
+    improved = client.post(
+        f"/api/projects/{pid}/improve", json={"doc_type": "readme", "template": "api-backend"}
+    )
+    assert improved.status_code == 200, improved.text
+    assert improved.json()["result"]["language"] == "de"
+
+
+def test_backup_timestamps_are_utc_and_restore_preserves_them(
+    client: TestClient, imported_project: dict, use_fake
+):
+    from datetime import datetime
+
+    from app.models import AuditRun, Document, DocumentVersion, Generation, Project
+
+    pid = imported_project["id"]
+    use_fake(FakeAdapter(script=[BRIEF, README_V1, REVIEW_OK]))
+    generated = client.post(
+        f"/api/projects/{pid}/generate", json={"doc_type": "readme", "template": "api-backend"}
+    )
+    assert generated.status_code == 200, generated.text
+    doc_id = generated.json()["result"]["document_id"]
+    audited = client.post(f"/api/projects/{pid}/audit", json={"document_id": doc_id})
+    assert audited.status_code == 200, audited.text
+
+    backup = client.get("/api/settings/backup")
+    assert backup.status_code == 200
+    payload = backup.json()
+    assert payload["exported_at"].endswith("Z")
+    original = payload["projects"][0]
+    for key in ("created_at", "updated_at", "last_analyzed_at"):
+        assert original[key] is None or original[key].endswith("Z")
+    assert original["created_at"].endswith("Z")
+    doc_payload = original["documents"][0]
+    assert doc_payload["created_at"].endswith("Z")
+    assert doc_payload["updated_at"].endswith("Z")
+    assert doc_payload["versions"][0]["created_at"].endswith("Z")
+    assert original["generations"][0]["created_at"].endswith("Z")
+    assert original["audits"][0]["created_at"].endswith("Z")
+
+    # Wipe local copies and move project timestamps away from the backup values.
+    with SessionLocal() as db:
+        db.query(AuditRun).filter(AuditRun.project_id == pid).delete()
+        db.query(Generation).filter(Generation.project_id == pid).delete()
+        db.query(DocumentVersion).delete()
+        db.query(Document).filter(Document.project_id == pid).delete()
+        project = db.get(Project, pid)
+        assert project is not None
+        project.created_at = datetime(2000, 1, 1, 0, 0, 0)
+        project.updated_at = datetime(2000, 1, 1, 0, 0, 0)
+        project.last_analyzed_at = datetime(2000, 1, 1, 0, 0, 0)
+        db.commit()
+
+    restored = client.post(
+        "/api/settings/restore",
+        files={"file": ("backup.json", backup.content, "application/json")},
+    )
+    assert restored.status_code == 200, restored.text
+    counts = restored.json()["restored"]
+    assert counts["documents"] == 1
+    assert counts["generations"] == 1
+    assert counts["audits"] == 1
+
+    after = client.get("/api/settings/backup").json()["projects"][0]
+    assert original["last_analyzed_at"].endswith("Z")
+    assert after["created_at"] == original["created_at"]
+    assert after["updated_at"] == original["updated_at"]
+    assert after["last_analyzed_at"] == original["last_analyzed_at"]
+    after_doc = after["documents"][0]
+    assert after_doc["id"] == doc_payload["id"]
+    assert after_doc["created_at"] == doc_payload["created_at"]
+    assert after_doc["updated_at"] == doc_payload["updated_at"]
+    assert after_doc["versions"][0]["created_at"] == doc_payload["versions"][0]["created_at"]
+    assert after["generations"][0]["created_at"] == original["generations"][0]["created_at"]
+    assert after["generations"][0]["document_id"] == doc_payload["id"]
+    assert after["audits"][0]["created_at"] == original["audits"][0]["created_at"]
+
+
+def test_backup_restore_validation_rolls_back_everything(client: TestClient, imported_project: dict):
+    from app.models import Document
+
+    pid = imported_project["id"]
+    payload = {
+        "format": "readsage-backup",
+        "version": 1,
+        "projects": [
+            {
+                "id": pid,
+                "documents": [
+                    {
+                        "id": "valid_doc_1",
+                        "doc_type": "readme",
+                        "filename": "VALID.md",
+                        "title": "Valid",
+                        "content": "# Valid\n",
+                        "version": 1,
+                    },
+                    {
+                        "id": "invalid_doc_2",
+                        "doc_type": "not-a-real-type",
+                        "filename": "INVALID.md",
+                    },
+                ],
+            }
+        ],
+    }
+    response = client.post(
+        "/api/settings/restore",
+        files={"file": ("backup.json", json.dumps(payload).encode(), "application/json")},
+    )
+    assert response.status_code == 422
+    assert response.json()["error"]["details"]["field"] == "projects[0].documents[1].doc_type"
+    with SessionLocal() as db:
+        assert db.query(Document).filter(Document.project_id == pid).count() == 0
+
+    # Unsafe filenames and invalid timestamps are rejected before committing.
+    bad_filename = json.loads(json.dumps(payload))
+    bad_filename["projects"][0]["documents"] = [
+        {"id": "doc_bad_name", "doc_type": "readme", "filename": "../escape.md", "content": "x"}
+    ]
+    rejected = client.post(
+        "/api/settings/restore",
+        files={"file": ("backup.json", json.dumps(bad_filename).encode(), "application/json")},
+    )
+    assert rejected.status_code == 422
+    assert rejected.json()["error"]["details"]["field"] == "projects[0].documents[0].filename"
+
+    bad_timestamp = json.loads(json.dumps(payload))
+    bad_timestamp["projects"][0]["documents"] = [
+        {"id": "doc_bad_time", "doc_type": "readme", "filename": "TIME.md", "content": "x", "created_at": "yesterday"}
+    ]
+    rejected_time = client.post(
+        "/api/settings/restore",
+        files={"file": ("backup.json", json.dumps(bad_timestamp).encode(), "application/json")},
+    )
+    assert rejected_time.status_code == 422
+    assert rejected_time.json()["error"]["details"]["field"] == "projects[0].documents[0].created_at"
+    with SessionLocal() as db:
+        assert db.query(Document).filter(Document.project_id == pid).count() == 0
+
+
+async def test_generate_document_stream_cancellation_awaits_task_before_closing_session(
+    imported_project: dict, monkeypatch
+):
+    import asyncio
+
+    from app.api.routes import projects as project_routes
+    from app.schemas.requests import GenerateRequest
+
+    pid = imported_project["id"]
+    order: list[str] = []
+    started = asyncio.Event()
+    sessions: list = []
+
+    class SpySession:
+        def __init__(self, inner):
+            self._inner = inner
+            self.closed = False
+
+        def get(self, *args, **kwargs):
+            return self._inner.get(*args, **kwargs)
+
+        def rollback(self):
+            order.append("rollback")
+            return self._inner.rollback()
+
+        def close(self):
+            order.append("close")
+            self.closed = True
+            return self._inner.close()
+
+        def __getattr__(self, name):
+            return getattr(self._inner, name)
+
+    def session_factory():
+        spy = SpySession(SessionLocal())
+        sessions.append(spy)
+        return spy
+
+    async def blocking_run_generation(db, project, **kwargs):
+        started.set()
+        try:
+            await asyncio.sleep(60)
+        except asyncio.CancelledError:
+            order.append("task_cancelled")
+            await asyncio.sleep(0)
+            order.append("task_cleanup_done")
+            raise
+
+    monkeypatch.setattr(project_routes, "SessionLocal", session_factory)
+    monkeypatch.setattr(project_routes, "run_generation", blocking_run_generation)
+
+    request = type(
+        "FakeRequest", (), {"client": type("Client", (), {"host": "stream-cancel-test"})()}
+    )()
+    response = await project_routes.generate_document_stream(
+        pid, GenerateRequest(doc_type="readme", template="api-backend"), request
+    )
+    iterator = response.body_iterator
+    first_event = await iterator.__anext__()
+    assert first_event.startswith("data: ") and '"type": "start"' in first_event
+    await asyncio.wait_for(started.wait(), timeout=2)
+    assert order == []
+    assert len(sessions) == 1 and not sessions[0].closed
+
+    await asyncio.wait_for(iterator.aclose(), timeout=2)
+    assert sessions[0].closed is True
+    assert order.index("task_cancelled") < order.index("task_cleanup_done") < order.index("rollback") < order.index("close")
+
+
+async def test_generate_document_stream_concurrent_requests_use_distinct_sessions(
+    imported_project: dict, monkeypatch
+):
+    import asyncio
+
+    from app.api.routes import projects as project_routes
+    from app.schemas.requests import GenerateRequest
+
+    pid = imported_project["id"]
+    sessions: list = []
+    started = [asyncio.Event(), asyncio.Event()]
+    release = asyncio.Event()
+
+    class TrackedSession:
+        def __init__(self, inner):
+            self._inner = inner
+            self.closed = False
+
+        def get(self, *args, **kwargs):
+            return self._inner.get(*args, **kwargs)
+
+        def close(self):
+            self.closed = True
+            return self._inner.close()
+
+        def __getattr__(self, name):
+            return getattr(self._inner, name)
+
+    def session_factory():
+        session = TrackedSession(SessionLocal())
+        sessions.append(session)
+        return session
+
+    counter = {"value": 0}
+    lock = asyncio.Lock()
+
+    async def concurrent_run_generation(db, project, **kwargs):
+        async with lock:
+            index = counter["value"]
+            counter["value"] += 1
+        started[index].set()
+        await release.wait()
+        return {"generation_id": f"gen-{index}", "document_id": f"doc-{index}", "content": f"# Doc {index}\n"}
+
+    monkeypatch.setattr(project_routes, "SessionLocal", session_factory)
+    monkeypatch.setattr(project_routes, "run_generation", concurrent_run_generation)
+
+    class FakeRequest:
+        def __init__(self, host: str):
+            self.client = type("Client", (), {"host": host})()
+
+    async def consume(host: str) -> list[str]:
+        response = await project_routes.generate_document_stream(
+            pid, GenerateRequest(doc_type="readme", template="api-backend"), FakeRequest(host)
+        )
+        events: list[str] = []
+        async for chunk in response.body_iterator:
+            events.append(chunk)
+            if len(events) == 1:
+                await release.wait()
+        return events
+
+    tasks = [
+        asyncio.create_task(consume("stream-concurrent-a")),
+        asyncio.create_task(consume("stream-concurrent-b")),
+    ]
+    await asyncio.wait_for(asyncio.gather(*(event.wait() for event in started)), timeout=2)
+    assert len(sessions) == 2 and sessions[0] is not sessions[1]
+    release.set()
+    results = await asyncio.wait_for(asyncio.gather(*tasks), timeout=3)
+    for events in results:
+        assert any('"type": "result"' in event for event in events)
+    assert all(session.closed for session in sessions)

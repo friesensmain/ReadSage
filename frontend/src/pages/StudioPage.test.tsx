@@ -152,4 +152,44 @@ describe('StudioPage', () => {
     expect(screen.getByText('3 stages')).toBeInTheDocument();
     expect(calls.some((call) => call.url === '/api/projects/p1/skills/plan' && call.init.method === 'POST')).toBe(true);
   });
+
+  it('clears the loaded document and selection when the active project changes', async () => {
+    const p1Doc = {
+      id: 'd1',
+      project_id: 'p1',
+      doc_type: 'readme',
+      filename: 'README.md',
+      title: 'README',
+      template: 'standard',
+      version: 1,
+      content_length: 20,
+      created_at: '2026-12-19T10:00:00Z',
+      updated_at: '2026-12-19T10:00:00Z',
+      last_generation_id: null,
+      verification_summary: {},
+      source: null,
+    };
+    const handlers: Parameters<typeof mockFetch>[0] = [
+      ['/api/projects', () => jsonResponse({ projects: [projectSummary({ id: 'p1' }), projectSummary({ id: 'p2', name: 'second-project' })] })],
+      ['/api/projects/p1/documents', () => jsonResponse({ documents: [p1Doc] })],
+      ['/api/projects/p2/documents', () => jsonResponse({ documents: [] })],
+      ['/api/documents/d1', () => jsonResponse({ document: { ...p1Doc, content: '# Old project doc\n', versions: [] } })],
+      ...baseHandlers().filter(([pattern]) => !['/api/projects', '/api/projects/p1/documents'].includes(pattern as string)),
+    ];
+    const { calls } = mockFetch(handlers);
+    const user = userEvent.setup();
+    renderWithProviders(<StudioPage />, { route: '/studio' });
+
+    const editor = (await screen.findByLabelText('Document Markdown editor')) as HTMLTextAreaElement;
+    await waitFor(() => expect(editor.value).toBe('# Old project doc\n'));
+    expect((screen.getByLabelText('Saved document') as HTMLSelectElement).value).toBe('d1');
+
+    await user.selectOptions(screen.getByLabelText('Active project'), 'p2');
+
+    await waitFor(() => {
+      expect(screen.queryByLabelText('Document Markdown editor')).not.toBeInTheDocument();
+    });
+    expect((screen.getByLabelText('Saved document') as HTMLSelectElement).value).toBe('');
+    expect(calls.some((call) => call.url === '/api/projects/p2/documents')).toBe(true);
+  });
 });

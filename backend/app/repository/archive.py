@@ -16,6 +16,7 @@ from pathlib import Path, PurePosixPath
 from app.core.errors import ImportError_, SecurityError
 from app.core.security import sanitize_relative_path
 from app.repository.constants import (
+    EXCLUDED_EXTENSIONS,
     EXCLUDED_FILES,
     should_exclude_dir,
 )
@@ -46,7 +47,7 @@ def _would_skip(path: str) -> bool:
     if name in EXCLUDED_FILES:
         return True
     lower = name.lower()
-    return lower.endswith((".pyc", ".pyo", ".class", ".o", ".obj", ".dll", ".so", ".exe"))
+    return any(lower.endswith(ext) for ext in EXCLUDED_EXTENSIONS)
 
 
 def extract_zip_bytes(

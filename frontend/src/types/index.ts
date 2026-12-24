@@ -143,6 +143,18 @@ export interface RepoAnalysis {
   tree_preview: string[];
 }
 
+export interface ImportStats {
+  files?: number;
+  bytes?: number;
+  skipped?: number;
+  truncated?: boolean;
+  failures?: string[];
+  failure_count?: number;
+  partial?: boolean;
+  import_method?: string | null;
+  fallback_reason?: string | null;
+}
+
 export interface ProjectSummary {
   id: string;
   name: string;
@@ -166,7 +178,7 @@ export interface ProjectSummary {
   analysis_summary: string | null;
   latest_audit_score: number | null;
   latest_audit_at: string | null;
-  import_stats: Record<string, any> | null;
+  import_stats: ImportStats | null;
 }
 
 export interface DocumentSummary {

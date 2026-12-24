@@ -29,6 +29,10 @@ class SlidingWindowLimiter:
             bucket.append(now)
             return True
 
+    def reset(self) -> None:
+        with self._lock:
+            self._hits.clear()
+
 
 # Generation calls are expensive; keep a tighter budget.
 generation_limiter = SlidingWindowLimiter(limit=20, window_seconds=60)

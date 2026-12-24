@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import logging
 import re
-from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -17,6 +16,7 @@ from sqlalchemy.orm import Session
 from app.auditor.auditor import audit_findings_to_instructions
 from app.core.errors import ConflictError, NotFoundError, ProviderError
 from app.core.security import sanitize_markdown
+from app.core.time import now_iso, to_iso_utc
 from app.documentation.languages import get_doc_language
 from app.documentation.sections import DOC_TYPES, README_SECTIONS
 from app.documentation.templates import get_template
@@ -151,11 +151,15 @@ def _get_or_create_document(
     template: str | None,
     label: str,
     source: str,
+    language: str | None = None,
 ) -> Document:
     info = DOC_TYPES[doc_type]
     filename = info["filename"]
     doc = db.scalar(select(Document).where(Document.project_id == project.id, Document.filename == filename))
     if doc is None:
+        metadata: dict[str, Any] = {"source": source}
+        if language:
+            metadata["language"] = language
         doc = Document(
             project_id=project.id,
             doc_type=doc_type,
@@ -164,7 +168,7 @@ def _get_or_create_document(
             content=content,
             template=template,
             version=1,
-            metadata_={"source": source},
+            metadata_=metadata,
         )
         db.add(doc)
         db.flush()
@@ -174,7 +178,12 @@ def _get_or_create_document(
         doc.content = content
         if template:
             doc.template = template
-        doc.metadata_ = {**(doc.metadata_ or {}), "source": source}
+        metadata = {**(doc.metadata_ or {}), "source": source}
+        # Persist the resolved output language together with the document
+        # version so later improve / section runs reuse it.
+        if language:
+            metadata["language"] = language
+        doc.metadata_ = metadata
         db.add(DocumentVersion(document_id=doc.id, version=doc.version, content=content, label=label[:160], source=source))
     return doc
 
@@ -386,7 +395,7 @@ async def run_generation(
     }
     latest = latest_analysis(db, project.id)
     if latest is not None and latest.created_at:
-        analysis_meta["analysis_created_at"] = latest.created_at.isoformat()
+        analysis_meta["analysis_created_at"] = to_iso_utc(latest.created_at)
 
     try:
         result = await orchestrator.run(
@@ -423,6 +432,7 @@ async def run_generation(
     doc = _get_or_create_document(
         db, project, doc_type=doc_type, content=final_content,
         template=plan.get("template") if doc_type == "readme" else None, label=label, source=source,
+        language=doc_language.code,
     )
     gen = _record_generation(
         db, project, doc_type=doc_type, template=plan.get("template") if doc_type == "readme" else None,
@@ -459,7 +469,7 @@ async def run_generation(
         "language": doc_language.code,
         "language_name": doc_language.name,
         "template": plan.get("template"),
-        "created_at": gen.created_at.isoformat() if gen.created_at else datetime.now(UTC).isoformat(),
+        "created_at": to_iso_utc(gen.created_at) or now_iso(),
         "evidence_paths": result.evidence_paths,
         "evidence_redactions": result.evidence_redactions,
     }

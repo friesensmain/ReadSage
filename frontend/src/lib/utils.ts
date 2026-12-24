@@ -19,9 +19,20 @@ export function formatNumber(value: number | null | undefined): string {
   return value.toLocaleString();
 }
 
+/**
+ * Parse API timestamps defensively. Naive ISO strings (no `Z`/offset) are
+ * treated as UTC, matching the backend's explicit UTC serialization, so dates
+ * don't drift by the browser's local timezone.
+ */
+export function parseUtcDate(value: string): Date {
+  const trimmed = value.trim();
+  const hasTimezone = /(?:[zZ]|[+-]\d{2}:?\d{2})$/.test(trimmed);
+  return new Date(hasTimezone ? trimmed : `${trimmed}Z`);
+}
+
 export function formatDate(value: string | null | undefined, withTime = true): string {
   if (!value) return '—';
-  const date = new Date(value);
+  const date = parseUtcDate(value);
   if (Number.isNaN(date.getTime())) return '—';
   return date.toLocaleString(undefined, {
     year: 'numeric',
@@ -33,7 +44,7 @@ export function formatDate(value: string | null | undefined, withTime = true): s
 
 export function timeAgo(value: string | null | undefined): string {
   if (!value) return '—';
-  const date = new Date(value);
+  const date = parseUtcDate(value);
   if (Number.isNaN(date.getTime())) return '—';
   const seconds = Math.round((Date.now() - date.getTime()) / 1000);
   if (seconds < 45) return t('time.justNow');

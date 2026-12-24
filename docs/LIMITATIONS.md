@@ -6,13 +6,15 @@ heuristic or was only exercised against mocked third-party responses. It is mean
 
 ## Verified in the build environment
 
-- Backend unit/integration suite: **183 tests passed** (fake providers over ASGI, `httpx.MockTransport` for provider
-  and GitHub HTTP, fake AI adapter for the generation pipeline), including document-language planning, settings,
-  preview, generation, improve and section-regeneration tests.
-- Backend static checks: `ruff check app tests` clean; `mypy app --ignore-missing-imports` clean (63 files).
-- Frontend checks: `tsc -b` clean; ESLint clean; Vitest suite passed (**9 files, 52 tests**, including i18n key-parity
-  and placeholder-parity tests, language switching and theme-mapping tests); Vite production build succeeded.
-- UI translation coverage: all 9 interface languages (English + 8 translations) provide the same 907 keys with
+- Backend unit/integration suite: **210 tests passed** (fake providers over ASGI, `httpx.MockTransport` for provider
+  and GitHub HTTP, fake AI adapter for the generation pipeline), including document-language persistence, provider
+  defaults/credentials, UTC timestamps, backup/restore validation and rollback, GitHub zipball-first import/fallback,
+  push targets, retries/pagination, stream cleanup and section-regeneration tests.
+- Backend static checks: `ruff check app tests` clean; `mypy app --ignore-missing-imports` clean (64 files).
+- Frontend checks: `tsc -b` clean; ESLint clean; Vitest suite passed (**15 files, 68 tests**, including i18n key-parity
+  and placeholder-parity tests, UTC date helpers, Monaco theme mapping, project-switch resets, import warnings and
+  language/theme mapping tests); Vite production build succeeded.
+- UI translation coverage: all 9 interface languages (English + 8 translations) provide the same 913 keys with
   identical placeholders. The 8 non-English dictionaries were machine-translated and then given hand-written
   overrides for navigation, buttons, themes and verification statuses; they have **not** been proofread by native
   speakers, so wording may be improved in later releases.
@@ -35,7 +37,7 @@ account were available; all of those calls are covered by mocked HTTP transport 
 | Generated-document languages | Plan/preview/generation requests and prompts carry the requested language; existing documents keep their language on improve/regenerate-section | Output quality of real models in the 8 non-English languages |
 | GitHub PAT / repositories / branches | Connection and repository listing with mocked GitHub HTTP | A real token and account |
 | GitHub device flow | Start/poll state machine with mocked OAuth responses; disabled-state guidance | Real OAuth App browser authorisation (requires user's own client ID) |
-| GitHub push preview & push | Preview diff rules, `confirm`/`expected_remote_sha` requirements, commit payload with mocked HTTP | A real commit pushed to GitHub |
+| GitHub import & push | Zipball-first download with blob fallback, partial failure stats, preview diff rules, owner/repo target validation, `confirm`/`expected_remote_sha` checks and commit payload with mocked HTTP | A real GitHub import or commit pushed to GitHub |
 | Backup restore / reset in the browser | Backend restore/reset tests; settings UI logic | Click-through of restore upload and workspace reset in E2E (reset intentionally omitted to keep the E2E fixture intact) |
 
 ## Heuristic behaviour
@@ -59,7 +61,8 @@ account were available; all of those calls are covered by mocked HTTP transport 
 - Built-in specialists only; no user-editable skill packages.
 - Sequential pipeline with one optional revision pass; no parallel agents or tool-using autonomy.
 - Backups contain database records, not imported repository snapshots; restoring into a workspace without matching
-  projects reports missing projects and skips orphaned records.
+  projects reports missing projects and skips orphaned records. Malformed or conflicting backups are rejected as a
+  whole without partial writes.
 - GitHub device flow is opt-in via your own `READSAGE_GITHUB_CLIENT_ID`; polling is manual.
 - Generated documents live in the app's data directory; writing to the imported snapshot's `generated/` folder is an
   explicit per-document action. Pushing to GitHub is never automatic.

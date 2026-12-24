@@ -9,10 +9,10 @@ presented as an objective guarantee.
 from __future__ import annotations
 
 import re
-from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
+from app.core.time import now_iso
 from app.documentation.sections import DOC_TYPES, README_SECTIONS
 from app.documentation.templates import get_template
 from app.verification.verifier import VERIFIED, verify_document
@@ -500,7 +500,7 @@ def audit_document(
         "document_filename": document_filename,
         "summary": {"errors": errors, "warnings": warnings, "recommendations": recommendations, "total": len(findings)},
         "disclaimer": DISCLAIMER,
-        "audited_at": datetime.now(UTC).isoformat(),
+        "audited_at": now_iso(),
     }
 
 

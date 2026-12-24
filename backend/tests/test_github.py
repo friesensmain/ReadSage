@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import httpx
 import pytest
 from fastapi.testclient import TestClient
 
@@ -10,6 +11,7 @@ from app.database.session import SessionLocal
 from app.github.client import GitHubClient, parse_github_url
 from app.models import Document, GitHubAccount
 from app.services.credentials import get_credential_store
+from tests.conftest import make_zip_bytes
 
 # ---------------------------------------------------------------------------
 # URL parsing & device flow
@@ -22,6 +24,8 @@ from app.services.credentials import get_credential_store
         ("https://github.com/acme/demo", ("acme", "demo", None)),
         ("https://github.com/acme/demo.git", ("acme", "demo", None)),
         ("https://github.com/acme/demo/tree/develop", ("acme", "demo", "develop")),
+        ("https://github.com/acme/demo/tree/feature/login?tab=readme", ("acme", "demo", "feature/login")),
+        ("https://github.com/acme/demo/blob/main/docs/Guide.md", ("acme", "demo", "main")),
         ("git@github.com:acme/demo.git", ("acme", "demo", None)),
         ("acme/demo", ("acme", "demo", None)),
     ],
@@ -144,7 +148,7 @@ FAKE_BLOBS = {
 }
 
 
-def _patch_github_import(monkeypatch, *, repo_meta=None, tree=None, blobs=None):
+def _patch_github_import(monkeypatch, *, repo_meta=None, tree=None, blobs=None, zipball=None):
     meta = repo_meta or {
         "full_name": "acme/gh-demo", "name": "gh-demo", "owner": "acme", "description": "Demo from GitHub",
         "private": False, "default_branch": "main", "language": "JavaScript", "stars": 3,
@@ -162,9 +166,15 @@ def _patch_github_import(monkeypatch, *, repo_meta=None, tree=None, blobs=None):
     async def fake_get_blob(self, owner, repo, sha):
         return blob_map[sha]
 
+    async def fake_download_zipball(self, owner, repo, ref, *, max_bytes):
+        if zipball is None:
+            raise GitHubError("Zipball download is unavailable in this test.")
+        return zipball
+
     monkeypatch.setattr(GitHubClient, "get_repo", fake_get_repo)
     monkeypatch.setattr(GitHubClient, "get_tree", fake_get_tree)
     monkeypatch.setattr(GitHubClient, "get_blob", fake_get_blob)
+    monkeypatch.setattr(GitHubClient, "download_zipball", fake_download_zipball)
 
 
 def test_import_public_repository_from_github(client: TestClient, monkeypatch):
@@ -388,3 +398,296 @@ def test_push_preview_rejects_unsafe_filename(client: TestClient, github_project
     monkeypatch.setattr(GitHubClient, "get_file", fake_get_file)
     bad = client.post("/api/github/push-preview", json={"project_id": github_project["id"], "filename": "../evil.md", "content": "x"})
     assert bad.status_code == 422
+
+
+# ---------------------------------------------------------------------------
+# v0.1.2: zipball-first import, partial failures and push targets
+# ---------------------------------------------------------------------------
+
+
+def test_import_repository_prefers_zipball_and_counts_empty_files(client: TestClient, monkeypatch):
+    zipball = make_zip_bytes(
+        {
+            "gh-demo-main/README.md": b"# Zip Demo\n",
+            "gh-demo-main/src/app.py": b"print('ok')\n",
+            "gh-demo-main/empty.txt": b"",
+            "gh-demo-main/.env": b"SECRET=skip",
+        }
+    )
+    _patch_github_import(monkeypatch, zipball=zipball)
+
+    async def unexpected_blob(self, owner, repo, sha):
+        raise AssertionError("blob fallback should not run when zipball extraction succeeds")
+
+    monkeypatch.setattr(GitHubClient, "get_blob", unexpected_blob)
+
+    response = client.post("/api/projects/github", json={"url": "https://github.com/acme/gh-demo"})
+    assert response.status_code == 201, response.text
+    project = response.json()["project"]
+    stats = project["import_stats"]
+    assert stats["import_method"] == "zipball"
+    assert stats["fallback_reason"] is None
+    assert stats["files"] == 3  # README.md, src/app.py and the zero-byte empty.txt
+    assert stats["bytes"] == len(b"# Zip Demo\n") + len(b"print('ok')\n")
+    assert stats["skipped"] == 1
+    assert stats["truncated"] is False
+    assert stats["failure_count"] == 0
+    assert stats["partial"] is False
+    flat = client.get(f"/api/projects/{project['id']}/tree", params={"flat": True}).json()
+    assert sorted(f["path"] for f in flat["files"]) == ["README.md", "empty.txt", "src/app.py"]
+
+
+def test_import_repository_falls_back_to_blobs_when_zipball_is_unusable(client: TestClient, monkeypatch):
+    _patch_github_import(monkeypatch, zipball=b"this is not a zip archive")
+
+    response = client.post("/api/projects/github", json={"url": "https://github.com/acme/gh-demo"})
+    assert response.status_code == 201, response.text
+    stats = response.json()["project"]["import_stats"]
+    assert stats["import_method"] == "blobs"
+    assert "not a valid ZIP archive" in stats["fallback_reason"]
+    assert stats["files"] == 3
+    assert stats["partial"] is False
+
+
+def test_import_repository_records_partial_blob_failures(client: TestClient, monkeypatch):
+    _patch_github_import(monkeypatch)
+
+    async def flaky_get_blob(self, owner, repo, sha):
+        if sha == "sha_pkg":
+            raise GitHubError("GitHub blob request timed out.")
+        return FAKE_BLOBS[sha]
+
+    monkeypatch.setattr(GitHubClient, "get_blob", flaky_get_blob)
+
+    response = client.post("/api/projects/github", json={"url": "https://github.com/acme/gh-demo"})
+    assert response.status_code == 201, response.text
+    project = response.json()["project"]
+    stats = project["import_stats"]
+    assert stats["import_method"] == "blobs"
+    assert stats["files"] == 2
+    assert stats["failure_count"] == 1
+    assert stats["partial"] is True
+    assert "package.json" in stats["failures"][0]
+    flat = client.get(f"/api/projects/{project['id']}/tree", params={"flat": True}).json()
+    assert sorted(f["path"] for f in flat["files"]) == ["README.md", "src/index.js"]
+
+
+def test_push_preview_and_push_use_selected_target_repo_and_branch(
+    client: TestClient, github_project: dict, monkeypatch
+):
+    pid = github_project["id"]
+    doc_id = github_project["document_id"]
+    calls: list[dict] = []
+
+    async def fake_get_file(self, owner, repo, path, ref):
+        calls.append({"op": "get_file", "owner": owner, "repo": repo, "path": path, "ref": ref})
+        return {
+            "path": path,
+            "content": "# Remote\n\nDifferent content.\n",
+            "sha": "target-sha",
+            "html_url": f"https://github.com/{owner}/{repo}/blob/{ref}/{path}",
+            "branch": ref,
+        }
+
+    async def fake_put_file(self, owner, repo, path, content, message, branch, sha=None):
+        calls.append(
+            {
+                "op": "put_file",
+                "owner": owner,
+                "repo": repo,
+                "path": path,
+                "branch": branch,
+                "sha": sha,
+                "message": message,
+            }
+        )
+        return {"path": path, "sha": "new-sha", "commit": "c2", "html_url": "https://github.com/x", "message": message}
+
+    monkeypatch.setattr(GitHubClient, "get_file", fake_get_file)
+    monkeypatch.setattr(GitHubClient, "put_file", fake_put_file)
+
+    target = {"owner": "other-org", "repo": "other-repo", "branch": "release/1.0"}
+    preview = client.post(
+        "/api/github/push-preview",
+        json={"project_id": pid, "document_id": doc_id, **target},
+    )
+    assert preview.status_code == 200, preview.text
+    assert preview.json()["owner"] == "other-org"
+    assert preview.json()["repo"] == "other-repo"
+    assert preview.json()["branch"] == "release/1.0"
+    assert calls == [
+        {"op": "get_file", "owner": "other-org", "repo": "other-repo", "path": "README.md", "ref": "release/1.0"}
+    ]
+
+    pushed = client.post(
+        "/api/github/push",
+        json={
+            "project_id": pid,
+            "document_id": doc_id,
+            "message": "docs: publish to release branch",
+            "expected_remote_sha": "target-sha",
+            "confirm": True,
+            **target,
+        },
+    )
+    assert pushed.status_code == 200, pushed.text
+    put_call = next(call for call in calls if call["op"] == "put_file")
+    assert put_call["owner"] == "other-org"
+    assert put_call["repo"] == "other-repo"
+    assert put_call["branch"] == "release/1.0"
+    assert put_call["sha"] == "target-sha"
+
+
+def test_push_rejects_invalid_target_owner_or_repo(client: TestClient, github_project: dict, monkeypatch):
+    async def unexpected_get_file(self, owner, repo, path, ref):
+        raise AssertionError("invalid target must be rejected before contacting GitHub")
+
+    monkeypatch.setattr(GitHubClient, "get_file", unexpected_get_file)
+    for bad in ({"owner": "../evil"}, {"repo": "bad name"}, {"repo": ".."}):
+        response = client.post(
+            "/api/github/push-preview",
+            json={"project_id": github_project["id"], "document_id": github_project["document_id"], **bad},
+        )
+        assert response.status_code == 422, response.text
+
+
+# ---------------------------------------------------------------------------
+# GitHubClient HTTP behaviour (MockTransport, no network)
+# ---------------------------------------------------------------------------
+
+
+async def test_github_client_reuses_one_http_client_and_retries_with_backoff():
+    requests: list[httpx.Request] = []
+    sleeps: list[float] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        if len(requests) == 1:
+            return httpx.Response(429, headers={"retry-after": "2"}, json={"message": "slow down"})
+        if len(requests) == 2:
+            return httpx.Response(503, json={"message": "unavailable"})
+        return httpx.Response(200, json={"login": "octocat", "avatar_url": None, "name": "Octo"})
+
+    async def fake_sleep(delay: float) -> None:
+        sleeps.append(delay)
+
+    client = GitHubClient(
+        "token",
+        transport=httpx.MockTransport(handler),
+        max_retries=2,
+        retry_base_delay=0.25,
+        sleep=fake_sleep,
+    )
+    try:
+        shared = client._client()
+        user = await client.get_user()
+        assert user["login"] == "octocat"
+        assert client._client() is shared
+        assert len(requests) == 3
+        assert sleeps[0] == 2.0
+        assert sleeps[1] > 0
+    finally:
+        await client.aclose()
+    assert shared.is_closed
+
+
+async def test_github_client_gives_up_after_max_retries():
+    requests: list[httpx.Request] = []
+    sleeps: list[float] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(502, json={"message": "bad gateway"})
+
+    async def fake_sleep(delay: float) -> None:
+        sleeps.append(delay)
+
+    client = GitHubClient("token", transport=httpx.MockTransport(handler), max_retries=2, sleep=fake_sleep)
+    try:
+        with pytest.raises(GitHubError) as info:
+            await client.get_user()
+        assert "HTTP 502" in info.value.message
+        assert len(requests) == 3
+        assert len(sleeps) == 2
+    finally:
+        await client.aclose()
+
+
+async def test_github_client_paginates_until_link_header_ends():
+    pages: list[int] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        page = int(request.url.params.get("page", "1"))
+        pages.append(page)
+        if page == 1:
+            return httpx.Response(
+                200,
+                headers={"link": '<https://api.github.com/user/repos?page=2>; rel="next"'},
+                json=[{"full_name": "acme/a"}, {"full_name": "acme/b"}],
+            )
+        return httpx.Response(200, json=[{"full_name": "acme/c"}])
+
+    async def fake_sleep(delay: float) -> None:
+        return None
+
+    client = GitHubClient(transport=httpx.MockTransport(handler), sleep=fake_sleep)
+    try:
+        repos = await client.list_user_repos(per_page=2)
+    finally:
+        await client.aclose()
+    assert pages == [1, 2]
+    assert [repo["full_name"] for repo in repos] == ["acme/a", "acme/b", "acme/c"]
+
+
+async def test_github_client_get_file_uses_single_request_and_encodes_paths():
+    import base64
+
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        encoded = base64.b64encode(b"# Guide\n").decode("ascii")
+        return httpx.Response(
+            200,
+            json={
+                "sha": "file-sha",
+                "html_url": "https://github.com/acme/demo/blob/main/docs/My%20Guide.md",
+                "encoding": "base64",
+                "content": encoded,
+            },
+        )
+
+    client = GitHubClient(transport=httpx.MockTransport(handler))
+    try:
+        result = await client.get_file("acme", "demo", "docs/My Guide.md", "feature/x")
+    finally:
+        await client.aclose()
+    assert len(requests) == 1
+    assert b"/contents/docs/My%20Guide.md" in requests[0].url.raw_path
+    assert requests[0].url.params["ref"] == "feature/x"
+    assert result == {
+        "path": "docs/My Guide.md",
+        "content": "# Guide\n",
+        "sha": "file-sha",
+        "html_url": "https://github.com/acme/demo/blob/main/docs/My%20Guide.md",
+        "branch": "feature/x",
+    }
+
+
+async def test_github_client_download_zipball_and_size_guard():
+    requests: list[httpx.Request] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request)
+        return httpx.Response(200, content=b"PK\x03\x04archive-bytes")
+
+    client = GitHubClient(transport=httpx.MockTransport(handler))
+    try:
+        data = await client.download_zipball("acme", "demo", "feature/foo", max_bytes=100)
+        assert data == b"PK\x03\x04archive-bytes"
+        assert b"/repos/acme/demo/zipball/feature%2Ffoo" in requests[0].url.raw_path
+        with pytest.raises(GitHubError) as info:
+            await client.download_zipball("acme", "demo", "main", max_bytes=4)
+        assert info.value.details.get("code") == "archive_too_large"
+    finally:
+        await client.aclose()

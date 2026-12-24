@@ -222,9 +222,9 @@ export const api = {
   githubDisconnect: () => request<{ status: GithubStatus }>('/github/disconnect', { method: 'POST' }),
   githubRepos: () => request<{ repositories: GithubRepo[]; count: number }>('/github/repositories'),
   githubRepoBranches: (owner: string, repo: string) => request<{ branches: { name: string; sha: string }[] }>(`/github/repos/${owner}/${repo}/branches`),
-  githubPushPreview: (payload: { project_id: string; document_id?: string; filename?: string; content?: string; branch?: string }) =>
+  githubPushPreview: (payload: { project_id: string; document_id?: string; filename?: string; content?: string; owner?: string; repo?: string; branch?: string }) =>
     request<PushPreview>('/github/push-preview', jsonBody(payload)),
-  githubPush: (payload: { project_id: string; document_id?: string; filename?: string; branch?: string; message: string; expected_remote_sha?: string | null; confirm: boolean }) =>
+  githubPush: (payload: { project_id: string; document_id?: string; filename?: string; owner?: string; repo?: string; branch?: string; message: string; expected_remote_sha?: string | null; confirm: boolean }) =>
     request<{ pushed: boolean; result: { commit: string; html_url: string; path: string }; note: string }>('/github/push', jsonBody(payload)),
 
   // ---- settings ---------------------------------------------------------

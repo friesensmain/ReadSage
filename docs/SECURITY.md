@@ -47,7 +47,9 @@ GitHub. This document describes the threat model and the controls implemented in
 
 - ZIP extraction rejects absolute paths, drive letters, backslashes used for traversal and `..` segments; enforces
   max uploaded size, max extracted bytes and max file count; skips excluded directories/files (`.git`, `node_modules`,
-  virtualenvs, caches, build output), binary-heavy extensions and real `.env` files.
+  virtualenvs, caches, build output), binary-heavy extensions and real `.env` files. GitHub zipball imports are
+  size-guarded and use the same extraction path; on failure the blob fallback applies the same path, size and
+  traversal checks per file.
 - Uploaded files use sanitised relative paths and containment checks (`safe_join` / `is_within`).
 - File reads check path containment and reject binary or oversized files rather than decodable text.
 - Repository code is **never executed**: no shell, no package installs, no containers, no tests, no evaluation.
@@ -60,7 +62,9 @@ GitHub. This document describes the threat model and the controls implemented in
 - API responses include only `has_api_key`, `api_key_masked` and metadata — never the raw key. The GitHub status
   endpoint never returns the token.
 - Logs are redacted (`app/core/logging.py`); validation error messages are redacted before being returned.
-- Backups exclude credentials. Workspace reset clears stored credentials.
+- Backups exclude credentials. Workspace reset clears stored credentials. Backup restore validates identifiers,
+  filenames, enums, lengths, numeric ranges and timestamps, enforces record-count limits and rolls back on
+  validation or database errors.
 - Keys are sent only to the corresponding provider endpoint over HTTPS; base URL overrides are user-configured and
   shown in the provider card.
 
@@ -78,8 +82,9 @@ GitHub. This document describes the threat model and the controls implemented in
 - PAT connection validates the token against GitHub before storing it.
 - Device flow is disabled unless the operator supplies their own OAuth App client ID.
 - Every push is preceded by a server-computed diff preview (status, additions/deletions, remote SHA). The push
-  endpoint requires `confirm: true` and the reviewed `expected_remote_sha`; the UI keeps the confirm button disabled
-  until the box is ticked.
+  endpoint requires `confirm: true` and the reviewed `expected_remote_sha` (including rejection when a previously
+  existing remote file disappeared); the UI keeps the confirm button disabled until the box is ticked. Owner,
+  repository and branch targets are explicitly validated before any GitHub API call.
 - Sync operations reported by the diff (`unchanged`) are not pushable from the UI.
 
 ### Dependency and configuration hygiene

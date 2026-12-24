@@ -19,6 +19,7 @@ from app.core.errors import (
     ValidationError,
 )
 from app.core.security import mask_secret
+from app.core.time import to_iso_utc
 from app.models import ProviderConfig
 from app.providers.base import ChatMessage, GenerationResult, ProviderAdapter, ProviderModel
 from app.providers.registry import ADAPTERS, create_adapter, describe_all, get_adapter_class
@@ -61,9 +62,7 @@ def list_provider_states(db: Session) -> list[dict[str, Any]]:
                 "settings": config.settings if config else {},
                 "last_test_status": config.last_test_status if config else None,
                 "last_test_message": config.last_test_message if config else None,
-                "last_tested_at": config.last_tested_at.isoformat()
-                if config and config.last_tested_at
-                else None,
+                "last_tested_at": to_iso_utc(config.last_tested_at) if config else None,
             }
         )
     return result
@@ -93,21 +92,52 @@ def upsert_provider(
         get_credential_store().set(credential_account(provider), api_key.strip())
         config.last_test_status = None
         config.last_test_message = None
-    if is_default:
-        for other in db.scalars(select(ProviderConfig)).all():
-            other.is_default = False
-        config.is_default = True
+        config.last_tested_at = None
+    if is_default is not None:
+        if is_default:
+            for other in db.scalars(select(ProviderConfig)).all():
+                other.is_default = other.provider == provider
+        else:
+            config.is_default = False
     db.commit()
     db.refresh(config)
     return config
 
 
+def usable_default_config(db: Session) -> ProviderConfig | None:
+    """Return the best provider config that actually has a key and a model.
+
+    An explicitly flagged default wins when it is usable; otherwise providers
+    with a default model and a stored API key are considered newest first.
+    Configs without a usable key (or model) are never returned, so callers never
+    select a default that cannot run.
+    """
+    store = get_credential_store()
+    configs = list(
+        db.scalars(
+            select(ProviderConfig).order_by(ProviderConfig.updated_at.desc(), ProviderConfig.id.desc())
+        ).all()
+    )
+    explicit = [c for c in configs if c.is_default]
+    ordered = explicit + [c for c in configs if not c.is_default]
+    for config in ordered:
+        if config.default_model and store.get(credential_account(config.provider)):
+            return config
+    return None
+
+
 def delete_provider(db: Session, provider: str) -> None:
     config = db.scalar(select(ProviderConfig).where(ProviderConfig.provider == provider))
-    get_credential_store().delete(credential_account(provider))
     if config is None:
         raise NotFoundError(f"Provider '{provider}' is not configured.")
+    was_default = bool(config.is_default)
     db.delete(config)
+    db.flush()
+    get_credential_store().delete(credential_account(provider))
+    if was_default:
+        replacement = usable_default_config(db)
+        if replacement is not None:
+            replacement.is_default = True
     db.commit()
 
 
@@ -116,6 +146,8 @@ def remove_api_key(db: Session, provider: str) -> ProviderConfig:
     get_credential_store().delete(credential_account(provider))
     config.last_test_status = None
     config.last_test_message = "API key removed."
+    config.last_tested_at = None
+    config.is_default = False
     db.commit()
     db.refresh(config)
     return config
@@ -152,13 +184,7 @@ async def list_models(db: Session, provider: str) -> list[ProviderModel]:
 
 def resolve_default(db: Session) -> tuple[ProviderConfig, ProviderAdapter, str] | None:
     """Return the configured default provider, adapter and model, if usable."""
-    config = db.scalar(select(ProviderConfig).where(ProviderConfig.is_default.is_(True)))
-    if config is None:
-        config = db.scalar(
-            select(ProviderConfig)
-            .where(ProviderConfig.default_model.is_not(None))
-            .order_by(ProviderConfig.updated_at.desc())
-        )
+    config = usable_default_config(db)
     if config is None:
         return None
     model = config.default_model

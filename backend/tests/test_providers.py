@@ -387,3 +387,93 @@ def test_settings_never_expose_credentials(client):
         response = client.get(path)
         assert response.status_code == 200
         assert "sk-deepseek-super-secret-12345" not in response.text
+
+
+# ---------------------------------------------------------------------------
+# v0.1.2: default selection, key removal, deletion and timestamps
+# ---------------------------------------------------------------------------
+
+
+def _provider(payload: dict, key: str) -> dict:
+    return next(p for p in payload["providers"] if p["key"] == key)
+
+
+def test_provider_is_default_false_is_honoured_and_keyless_default_is_not_usable(client):
+    from app.database.session import SessionLocal
+    from app.services.providers import resolve_default
+
+    created = client.post(
+        "/api/providers",
+        json={"provider": "openai", "default_model": "gpt-test", "is_default": True},
+    )
+    assert created.status_code == 201
+    assert created.json()["provider"]["is_default"] is True
+    # A configured default without an API key must never be resolved/healthy.
+    assert client.get("/api/health").json()["ai_configured"] is False
+    with SessionLocal() as db:
+        assert resolve_default(db) is None
+
+    cleared = client.patch("/api/providers/openai", json={"is_default": False})
+    assert cleared.status_code == 200
+    assert cleared.json()["provider"]["is_default"] is False
+
+    with_key = client.post(
+        "/api/providers",
+        json={"provider": "openai", "api_key": "sk-openai-provider-test-123456", "is_default": True},
+    )
+    assert with_key.status_code == 201
+    assert client.get("/api/health").json()["ai_configured"] is True
+
+    removed = client.delete("/api/providers/openai/key")
+    assert removed.status_code == 200
+    assert removed.json()["provider"]["has_api_key"] is False
+    assert removed.json()["provider"]["is_default"] is False
+    assert client.get("/api/health").json()["ai_configured"] is False
+    with SessionLocal() as db:
+        assert resolve_default(db) is None
+
+
+def test_delete_default_provider_transfers_default_to_usable_provider(client):
+    from app.services.credentials import get_credential_store
+
+    client.post("/api/providers", json={"provider": "openai", "api_key": "sk-first-1234567890", "default_model": "gpt-a", "is_default": True})
+    client.post("/api/providers", json={"provider": "deepseek", "api_key": "sk-second-1234567890", "default_model": "deepseek-chat"})
+    providers = client.get("/api/providers").json()["providers"]
+    assert _provider({"providers": providers}, "openai")["is_default"] is True
+    assert _provider({"providers": providers}, "deepseek")["is_default"] is False
+
+    deleted = client.delete("/api/providers/openai")
+    assert deleted.status_code == 200
+    assert get_credential_store().get("provider:openai") is None
+    providers = client.get("/api/providers").json()["providers"]
+    assert _provider({"providers": providers}, "deepseek")["is_default"] is True
+    assert _provider({"providers": providers}, "openai")["configured"] is False
+    assert client.get("/api/health").json()["ai_configured"] is True
+
+    assert client.delete("/api/providers/deepseek").status_code == 200
+    assert get_credential_store().get("provider:deepseek") is None
+    assert client.get("/api/health").json()["ai_configured"] is False
+
+
+def test_delete_missing_provider_does_not_remove_orphaned_credential(client):
+    from app.services.credentials import get_credential_store
+
+    store = get_credential_store()
+    store.set("provider:openai", "sk-orphaned-key-1234567890")
+    missing = client.delete("/api/providers/openai")
+    assert missing.status_code == 404
+    assert store.get("provider:openai") == "sk-orphaned-key-1234567890"
+
+
+def test_provider_test_records_utc_timestamp(client, monkeypatch):
+    from app.services import providers as provider_service
+
+    fake = FakeAdapter()
+    monkeypatch.setattr(provider_service, "build_adapter", lambda db, provider: fake)
+    client.post("/api/providers", json={"provider": "openai", "api_key": "sk-test-1234567890"})
+    tested = client.post("/api/providers/openai/test")
+    assert tested.status_code == 200
+    tested_at = tested.json()["provider"]["last_tested_at"]
+    assert isinstance(tested_at, str) and tested_at.endswith("Z")
+    listed = _provider(client.get("/api/providers").json(), "openai")
+    assert listed["last_tested_at"] == tested_at

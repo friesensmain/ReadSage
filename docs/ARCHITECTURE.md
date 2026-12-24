@@ -108,15 +108,21 @@ prompt-injection-like lines are removed before any provider request.
 - Generation auto-creates or updates the `Document` for its doc type and records a `Generation` row alongside the new
   version.
 - Restoring a version (from the Studio or a generation from History) saves the restored content as a new version and
-  reports which version it was restored from.
+  reports which version it was restored from. History restore accepts only full-document generations; section
+  regenerations and AI improvements are edits to the saved document and are rejected with `409`.
 - Deleting a generation removes its history row and stored content, not the saved document version.
 
 ### GitHub
 
 - PAT connect validates the token against GitHub and stores it under credential account `github:token`.
 - Device flow is available only with a configured OAuth App client ID; polls are explicit HTTP requests from the UI.
+- Repository import fetches the branch archive (zipball) in one request and extracts it with `extract_zip_bytes`; if
+  the archive download/extraction fails it falls back to listing the git tree and downloading blobs individually.
+  Results expose failed, truncated, skipped and fallback diagnostics through `import_stats`.
 - Push preview compares local document content with the remote file and returns a unified diff, status and the remote
-  SHA. Push requires `confirm: true` and the reviewed `expected_remote_sha`.
+  SHA. Preview and push accept optional `owner`/`repo`/`branch` overrides (validated against GitHub name rules) and
+  default to the project's source repository and branch. Push requires `confirm: true` and the reviewed
+  `expected_remote_sha`.
 
 ### Settings, backup, restore, reset
 
@@ -126,7 +132,11 @@ prompt-injection-like lines are removed before any provider request.
   requests; when omitted, new documents use `default_doc_language` from settings and edits to an existing document keep
   the language recorded on that document. `GET /api/languages` lists the 9 supported codes.
 - Backup is a JSON export of projects, documents/versions, generations and audits — never API keys or GitHub tokens.
-- Restore loads records for projects that still exist and reports `projects_missing` / `skipped` counts.
+- Restore validates field types, identifier formats, filename rules, enum values, record counts and timestamps before
+  inserting, preserves original timestamps, loads records for projects that still exist and reports
+  `projects_missing` / `skipped` counts. Invalid backups roll back without partial writes.
+- Backend timestamp helpers in `app/core/time.py` serialize UTC timestamps with an explicit `Z` and parse incoming ISO
+  strings to naive UTC for SQLite storage.
 - Reset requires `{"confirm": "DELETE"}` and removes projects, snapshots, documents, history, audits, settings and
   stored credentials.
 

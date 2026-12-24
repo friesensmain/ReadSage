@@ -1,4 +1,10 @@
 {
+  "importWarnings.badge": "Some files could not be imported",
+  "importWarnings.failedFiles": "{count} file(s) could not be downloaded from GitHub.",
+  "importWarnings.fallback": "Archive download failed ({reason}); files were fetched individually instead.",
+  "importWarnings.skipped": "{count} excluded or binary file(s) were skipped.",
+  "importWarnings.title": "Import completed with issues",
+  "importWarnings.truncated": "The repository file listing was truncated; some files were not imported.",
   "projects.count": "{shown} of {total} projects",
   "projects.delete.description": "This removes the imported snapshot, saved documents, audits and generation history for this project. The original files on disk are not touched.",
   "projects.delete.title": "Delete “{name}”?",

@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ConflictError, NotFoundError
+from app.core.time import to_iso_utc
 from app.database.session import get_db
 from app.models import Document, DocumentVersion, Project
 from app.repository.importer import save_generated_file
@@ -33,7 +34,7 @@ def _version_summary(v: DocumentVersion) -> dict[str, Any]:
         "version": v.version,
         "label": v.label,
         "source": v.source,
-        "created_at": v.created_at.isoformat() if v.created_at else None,
+        "created_at": to_iso_utc(v.created_at),
         "content_length": len(v.content or ""),
     }
 

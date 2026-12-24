@@ -8,9 +8,9 @@ replayed in generation history.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import Any
 
+from app.core.time import now_iso
 from app.documentation.languages import get_doc_language, language_instruction
 from app.documentation.sections import DOC_TYPES
 from app.documentation.templates import get_template
@@ -569,7 +569,7 @@ def build_skill_plan(
             "ci_providers": f["ci"].get("providers", []),
         },
         "evidence_refs": evidence_refs,
-        "generated_at": datetime.now(UTC).isoformat(),
+        "generated_at": now_iso(),
     }
 
 

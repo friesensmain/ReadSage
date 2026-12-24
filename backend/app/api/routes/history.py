@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.errors import ConflictError, NotFoundError
+from app.core.time import to_iso_utc
 from app.database.session import get_db
 from app.documentation.sections import DOC_TYPES
 from app.documentation.templates import get_template
@@ -27,13 +28,14 @@ def _get_generation(db: Session, generation_id: str) -> Generation:
     return gen
 
 
-def _history_item(gen: Generation, *, full: bool = False) -> dict[str, Any]:
-    project = None
+def _history_item(
+    gen: Generation, *, full: bool = False, project_name: str | None = None
+) -> dict[str, Any]:
     plan = gen.skill_plan or {}
     return {
         "id": gen.id,
         "project_id": gen.project_id,
-        "project_name": project,
+        "project_name": project_name,
         "document_id": gen.document_id,
         "doc_type": gen.doc_type,
         "doc_type_label": DOC_TYPES.get(gen.doc_type, {}).get("label", gen.doc_type),
@@ -44,7 +46,7 @@ def _history_item(gen: Generation, *, full: bool = False) -> dict[str, Any]:
         "status": gen.status,
         "task": plan.get("task"),
         "error": gen.error,
-        "created_at": gen.created_at.isoformat() if gen.created_at else None,
+        "created_at": to_iso_utc(gen.created_at),
         "content_length": len(gen.content or ""),
         "content_preview": (gen.content or "")[:400],
         "tokens": {
@@ -79,20 +81,15 @@ def list_history(
     total = len(all_rows)
     page = all_rows[offset : offset + limit]
     names = {p.id: p.name for p in db.scalars(select(Project)).all()}
-    items = []
-    for gen in page:
-        item = _history_item(gen)
-        item["project_name"] = names.get(gen.project_id)
-        items.append(item)
+    items = [_history_item(gen, project_name=names.get(gen.project_id)) for gen in page]
     return {"items": items, "total": total, "limit": limit, "offset": offset}
 
 
 @router.get("/{generation_id}", summary="Get a generation with content, verification and executed skill plan")
 def get_history_item(generation_id: str, db: Session = Depends(get_db)) -> dict[str, Any]:
     gen = _get_generation(db, generation_id)
-    item = _history_item(gen, full=True)
     project = db.get(Project, gen.project_id)
-    item["project_name"] = project.name if project else None
+    item = _history_item(gen, full=True, project_name=project.name if project else None)
     return {"generation": item}
 
 
@@ -104,13 +101,26 @@ def restore_generation(generation_id: str, db: Session = Depends(get_db)) -> dic
         raise ConflictError("The project for this generation no longer exists.")
     if not gen.content:
         raise ConflictError("This generation has no content to restore (it may have failed).")
+    plan = gen.skill_plan or {}
+    task = plan.get("task") or "generate"
+    if task != "generate":
+        # Improve and section generations are stored as their own output (for a
+        # section that is only the section body), never as a full document.
+        raise ConflictError(
+            "Only full-document generations can be restored from history. "
+            "Section regenerations and AI improvements are edits to the saved document."
+        )
     doc = db.get(Document, gen.document_id) if gen.document_id else None
     if doc is None:
         filename = DOC_TYPES.get(gen.doc_type, {}).get("filename", f"{gen.doc_type}.md")
         doc = db.scalar(select(Document).where(Document.project_id == project.id, Document.filename == filename))
+    language = plan.get("language")
     if doc is None:
         info = DOC_TYPES.get(gen.doc_type, {"title": gen.doc_type.title()})
         filename = info.get("filename", f"{gen.doc_type}.md")
+        metadata: dict[str, Any] = {"source": "restore", "last_generation_id": gen.id}
+        if language:
+            metadata["language"] = language
         doc = Document(
             project_id=project.id,
             doc_type=gen.doc_type,
@@ -119,7 +129,7 @@ def restore_generation(generation_id: str, db: Session = Depends(get_db)) -> dic
             content=gen.content,
             template=gen.template,
             version=1,
-            metadata_={"source": "restore", "last_generation_id": gen.id},
+            metadata_=metadata,
         )
         db.add(doc)
         db.flush()
@@ -131,7 +141,10 @@ def restore_generation(generation_id: str, db: Session = Depends(get_db)) -> dic
         doc.content = gen.content
         if gen.template:
             doc.template = gen.template
-        doc.metadata_ = {**(doc.metadata_ or {}), "last_generation_id": gen.id, "source": "restore"}
+        metadata = {**(doc.metadata_ or {}), "last_generation_id": gen.id, "source": "restore"}
+        if language:
+            metadata["language"] = language
+        doc.metadata_ = metadata
         db.add(DocumentVersion(document_id=doc.id, version=doc.version, content=gen.content, label=f"Restored generation {gen.id[:8]}", source="restore"))
     gen.document_id = doc.id
     db.commit()

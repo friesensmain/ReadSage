@@ -28,6 +28,7 @@ import { Badge } from '@/components/ui/badge';
 import { Alert, EmptyState, ErrorState, LoadingBlock, Separator } from '@/components/ui/feedback';
 import { KeyValue, StatCard } from '@/components/shared/StatCard';
 import { ScoreBadge } from '@/components/shared/StatusBadge';
+import { ImportIssuesAlert } from '@/components/shared/ImportIssuesAlert';
 import { formatBytes, formatNumber, sourceTypeLabel, timeAgo, truncate } from '@/lib/utils';
 import { useTranslation } from '@/i18n';
 
@@ -100,6 +101,8 @@ export function ProjectDetailPage() {
           {project.last_analyzed_at && <span>· {t('project.meta.analysed', { time: timeAgo(project.last_analyzed_at) })}</span>}
         </div>
 
+        <ImportIssuesAlert stats={project.import_stats} detailed />
+
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
           <StatCard label={t('project.stats.filesIndexed')} value={formatNumber(project.file_count)} icon={FileCode2} />
           <StatCard label={t('project.stats.snapshotSize')} value={formatBytes(analysis?.repo.total_bytes ?? 0)} icon={Package} accent="accent" />
@@ -137,7 +140,7 @@ export function ProjectDetailPage() {
                 <CardContent className="space-y-4">
                   <div className="space-y-2">
                     {analysis.languages.length === 0 && <p className="text-[12px] text-muted-foreground">{t('project.stack.noLanguages')}</p>}
-                    {analysis.languages.slice(0, 8).map((lang) => (
+                    {analysis.languages.map((lang) => (
                       <div key={lang.name} className="space-y-1">
                         <div className="flex items-center justify-between text-[11.5px]">
                           <span className="font-medium">{lang.name}</span>

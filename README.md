@@ -31,7 +31,7 @@ saves documentation — README, CONTRIBUTING, CHANGELOG, SECURITY, CODE_OF_CONDU
 Repository code is **never executed**. API keys live in your operating system credential store (or an encrypted local
 fallback). Everything stays on your machine except the repository evidence you explicitly confirm for an AI call.
 
-> **Test status:** ReadSage's own REST API is tested. **183 backend pytest tests** exercise every route (health,
+> **Test status:** ReadSage's own REST API is tested. **210 backend pytest tests** exercise every route (health,
 > catalog/languages, projects, import/analysis, documents/history, providers, GitHub, settings, backup/restore/reset,
 > skill plan, generation preview/generate/improve/regenerate-section, audit, verification); an **18/18 live smoke
 > test** runs against the real backend and production build; and a real-browser **Playwright E2E** run covers the main
@@ -62,9 +62,9 @@ fallback). Everything stays on your machine except the repository evidence you e
 
 ## Screenshots
 
-Captured from a local ReadSage `0.1.1` instance running against an imported snapshot of this repository (English UI,
-Navy theme unless noted). No provider or GitHub calls were made: the provider shown in Connections uses a placeholder
-key, and the evidence preview was never sent.
+Captured from local ReadSage `0.1.1`/`0.1.2` instances running against an imported snapshot of this repository
+(English UI, Navy theme unless noted; the Dark red dashboard was recaptured on `0.1.2`). No provider or GitHub calls
+were made: the provider shown in Connections uses a placeholder key, and the evidence preview was never sent.
 
 | | |
 |:--:|:--:|
@@ -82,7 +82,10 @@ key, and the evidence preview was never sent.
 ### Repository import & static analysis
 
 - Import from **ZIP archive**, **local folder** (`webkitdirectory`), **individual files** (drag & drop or picker), or a
-  **GitHub repository URL/branch** (public archive download; private repos when a GitHub account is connected).
+  **GitHub repository URL/branch** (public repository; private repos when a GitHub account is connected). GitHub
+  imports download the branch archive (zipball) in one request first and extract it with the same hardened ZIP guards;
+  if that fails they fall back to fetching files individually. Partial imports list failed, truncated, skipped or
+  fallback details in the Projects list and project workspace.
 - Hardened archive extraction: path traversal, absolute paths, oversized archives/file counts and suspicious files are
   rejected or skipped. `.env` files are never imported (only `.env.example` and similar templates are).
 - Static analysis detects: languages (percentage/bytes/files), frameworks with evidence, package managers, build tools,
@@ -159,6 +162,8 @@ key, and the evidence preview was never sent.
   existence, remote SHA, unified diff, additions/deletions and status (`create` / `update` / `unchanged`).
 - Pushing requires ticking the confirmation box; the push call sends `confirm: true` plus the reviewed
   `expected_remote_sha` so concurrent remote changes are not silently overwritten.
+- The selected repository, branch and resolved `owner`/`repo` target are sent explicitly for both preview and push;
+  the backend validates the target names and rejects deleted/changed remote files with a request to refresh the diff.
 
 ### History, Templates & Settings
 
@@ -342,6 +347,10 @@ JSON envelope with a stable `code`; state-changing requests are protected by the
 | GitHub | `GET /api/github/status`, `POST /api/github/connect`, `POST /api/github/device/start`, `POST /api/github/device/poll`, `POST /api/github/disconnect`, `GET /api/github/repositories`, `GET /api/github/repos/{owner}/{repo}`, `GET /api/github/repos/{owner}/{repo}/branches`, `POST /api/github/push-preview`, `POST /api/github/push` |
 | Settings | `GET/PATCH /api/settings`, `GET /api/settings/backup`, `POST /api/settings/restore`, `POST /api/settings/reset` |
 
+GitHub push preview/push accept optional `owner`/`repo` fields to target another repository; they are validated and
+default to the project's source repository. Project summaries expose `import_stats` diagnostics (`failure_count`,
+`failures`, `truncated`, `skipped`, `partial`, `import_method`, `fallback_reason`).
+
 Plan, preview, generate, improve and regenerate-section requests accept an optional `language` code (`en`, `tr`,
 `de`, `fr`, `es`, `pt`, `it`, `pl`, `nl`). When omitted, new documents use `default_doc_language` from settings and
 edits to an existing document keep that document's language.
@@ -454,7 +463,7 @@ See [SECURITY.md](SECURITY.md) and [docs/SECURITY.md](docs/SECURITY.md) for the 
 ## Testing
 
 All commands below were **actually run** in the build environment (Windows, Python 3.11 virtualenv, Node/npm with the
-versions in `frontend/package-lock.json`) on **2026-12-22**.
+versions in `frontend/package-lock.json`) on **2026-12-24**.
 
 ### Backend
 
@@ -467,16 +476,17 @@ cd backend
 
 | Check | Result |
 | --- | --- |
-| `pytest -q` | **183 passed**, 1 warning (Starlette `TestClient`/`httpx` deprecation from FastAPI) |
+| `pytest -q` | **210 passed**, 1 warning (Starlette `TestClient`/`httpx` deprecation from FastAPI) |
 | `ruff check app tests` | **All checks passed** |
-| `mypy app --ignore-missing-imports` | **Success: no issues found in 63 source files** |
+| `mypy app --ignore-missing-imports` | **Success: no issues found in 64 source files** |
 
 Backend tests cover security (origin guard, ZIP traversal, path safety, Markdown/log redaction), imports, provider
-adapters (request shapes, streaming, model discovery, error mapping via `httpx.MockTransport`), the Dynamic Skill
-Engine, static verification, the auditor, the full generation flow with a fake adapter (brief → draft → review,
-revision, section regeneration, improve), document-language planning/preview/generation/improve/regeneration and the
-`/api/languages` catalog, GitHub (PAT, device flow, push preview/push rules), backup/restore/reset, settings and
-history.
+adapters (request shapes, streaming, model discovery, error mapping via `httpx.MockTransport`), provider default and
+key lifecycle rules, the Dynamic Skill Engine, static verification, the auditor, the full generation flow with a fake
+adapter (brief → draft → review, revision, section regeneration, improve), document-language persistence and the
+`/api/languages` catalog, GitHub (PAT, device flow, zipball-first import with blob fallback, partial failures, push
+preview/push targets and rules, client retries/rate limits/pagination), backup/restore validation and rollback,
+settings, history restore guards, streaming cleanup/session isolation and UTC timestamp serialization.
 
 ### Frontend
 
@@ -492,17 +502,20 @@ npm run build                  # tsc -b && vite build
 | --- | --- |
 | TypeScript (`tsc -b`) | **clean** |
 | ESLint | **0 errors, 0 warnings** |
-| Vitest | **9 files, 52 tests passed** |
+| Vitest | **15 files, 68 tests passed** |
 | Vite production build | **built** (`frontend/dist`); warning: Monaco chunk ≈ 3.35 MB (862 kB gzip), separate lazy-friendly chunk |
 
 Frontend tests (Vitest + Testing Library, jsdom) cover: Markdown parsing/section/reorder/diff helpers; Markdown preview
-sanitisation (scripts, event handlers, `javascript:` URLs, GFM tables); the API client (errors, network failures, SSE
-parsing across chunks); the Providers page (masked key only, live test, configure via JSON body, error state); the
-Studio flow (transmission preview → confirmation required → SSE stream → rendered result; missing-provider error;
-skill plan); the Projects import flow (dialog tabs, GitHub import request/error, list rendering); History
-(list, detail tabs, restore, error/empty states); the Settings page (theme switching, default document language,
-interface language switching with persistence); and the i18n runtime (key parity and placeholder parity across all
-9 languages, interpolation, fallback, theme/language store mapping).
+sanitisation (scripts, event handlers, `javascript:` URLs, GFM tables); UTC-safe date/relative-time helpers; the API
+client (errors, network failures, SSE parsing across chunks); the Providers page (masked key only, live test,
+configure via JSON body, explicit `is_default: false`, error state); the Studio flow (transmission preview →
+confirmation required → SSE stream → rendered result; missing-provider error; skill plan; project-switch reset);
+the Projects import flow (dialog tabs, GitHub import request/error, list rendering, partial-import warning badge);
+the project workspace (all languages shown, detailed import warnings); GitHub push target payloads and project
+switching; Auditor and Explorer project-switch resets; History (list, detail tabs, restore, error/empty states);
+the Settings page (theme switching, default document language, interface language switching with persistence); the
+Monaco-per-theme mapping; and the i18n runtime (key parity and placeholder parity across all 9 languages,
+interpolation, fallback, theme/language store mapping).
 
 ### Live smoke test against the real backend + production build
 
@@ -529,7 +542,7 @@ npm run build
 npx playwright test
 ```
 
-Result: **1 test passed** (≈18 s) against the real FastAPI backend serving `frontend/dist` with an isolated data
+Result: **1 test passed** (≈17 s) against the real FastAPI backend serving `frontend/dist` with an isolated data
 directory: dashboard, ZIP import through the dialog, auto-analysis, re-analysis, Explorer tree + locally bundled Monaco
 (worker requested from `/assets`, no CDN), Studio skill plan and clean no-provider error, Auditor on pasted Markdown,
 empty History (Studio → History tab), Connections → AI Providers, Templates live preview, Settings persistence across
@@ -542,7 +555,7 @@ reload, theme switching (White → Navy), and command palette navigation — wit
 
 ### Tested API coverage and third-party mocks
 
-- **ReadSage REST API — tested.** Every endpoint is covered by the 183-test pytest suite over ASGI and by the 18/18
+- **ReadSage REST API — tested.** Every endpoint is covered by the 210-test pytest suite over ASGI and by the 18/18
   live smoke test against the running backend; the main user flows are also exercised by the Playwright E2E run
   against the production build.
 - **AI provider integration — tested with mocked transport.** Request/response shapes, streaming and model discovery
@@ -580,7 +593,7 @@ ReadSage/
 │  │  ├─ verification/      static commands/paths/claims verifier
 │  │  └─ main.py            FastAPI app, origin guard, security headers, SPA serving
 │  ├─ alembic/              migration environment + 0001_initial
-│  ├─ tests/                pytest suite (183 tests)
+│  ├─ tests/                pytest suite (210 tests)
 │  ├─ pyproject.toml · requirements.txt · alembic.ini
 ├─ frontend/
 │  ├─ src/

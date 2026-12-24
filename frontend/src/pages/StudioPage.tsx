@@ -137,11 +137,57 @@ export function StudioPage() {
   const [versionId, setVersionId] = useState<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const initializedRef = useRef(false);
+  const previousProjectRef = useRef<string | null | undefined>(undefined);
+  const resettingRef = useRef(false);
+  const requestedProjectRef = useRef<string | null>(null);
+  const [projectEpoch, setProjectEpoch] = useState(0);
 
   useEffect(() => {
     const requested = params.get('project');
-    if (requested) setActiveProject(requested);
+    if (requested && requested !== requestedProjectRef.current) {
+      requestedProjectRef.current = requested;
+      setActiveProject(requested);
+    }
   }, [params, setActiveProject]);
+
+  // Reset all project-scoped state when the active project changes (e.g. via
+  // the ProjectPicker on another tab) so a document, plan or stream from the
+  // previous project never bleeds into the new one.
+  useEffect(() => {
+    const previous = previousProjectRef.current;
+    previousProjectRef.current = projectId;
+    if (previous === undefined || (previous === null && projectId !== null)) return;
+    if (previous === projectId) return;
+    abortRef.current?.abort();
+    abortRef.current = null;
+    initializedRef.current = false;
+    resettingRef.current = true;
+    setGenerating(false);
+    setSelectedDocumentId(null);
+    setLoadedDocId(null);
+    setContent('');
+    setBaseline('');
+    setView('edit');
+    setPlan(null);
+    setPreview(null);
+    setPreviewOpen(false);
+    setPreviewConfirmed(false);
+    setResult(null);
+    setVerification(null);
+    setAudit(null);
+    setAuditId(null);
+    setStages(EMPTY_STAGES);
+    setStreamingText('');
+    setGenerationError(null);
+    setVersionId(null);
+    setLanguage('');
+    setProvider('');
+    setModel('');
+    setDocType('readme');
+    setTemplate(settingsQuery.data?.preferences.default_template ?? '');
+    setProjectEpoch((epoch) => epoch + 1);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId]);
 
   useEffect(() => {
     if (!template && settingsQuery.data) setTemplate(settingsQuery.data.preferences.default_template);
@@ -179,12 +225,16 @@ export function StudioPage() {
 
   // First-load convenience: open an existing document of the active type.
   useEffect(() => {
+    if (resettingRef.current) {
+      resettingRef.current = false;
+      return;
+    }
     if (initializedRef.current || !documents.length) return;
     initializedRef.current = true;
     if (selectedDocumentId) return;
     const match = documents.find((d) => d.doc_type === docType);
     if (match) setSelectedDocumentId(match.id);
-  }, [documents, docType, selectedDocumentId]);
+  }, [documents, docType, selectedDocumentId, projectEpoch]);
 
   useEffect(() => {
     setVersionId(null);

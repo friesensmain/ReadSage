@@ -2,6 +2,105 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Theme palettes are unconditional (not inside @layer base) so Tailwind's
+   content scanner never purges them; src/stores/ui.ts toggles these classes
+   dynamically on <html>. */
+/* Theme: White (light) */
+.theme-white {
+  --background: 220 20% 97%;
+  --foreground: 222 30% 12%;
+  --panel: 0 0% 100%;
+  --panel-foreground: 222 30% 12%;
+  --sidebar: 220 22% 94%;
+  --sidebar-foreground: 222 22% 22%;
+  --sidebar-border: 220 14% 85%;
+  --sidebar-muted: 220 10% 45%;
+  --sidebar-active: 258 75% 56%;
+  --border: 220 14% 86%;
+  --input: 220 14% 80%;
+  --ring: 258 75% 58%;
+  --primary: 258 75% 56%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 220 16% 92%;
+  --secondary-foreground: 222 25% 18%;
+  --muted: 220 16% 92%;
+  --muted-foreground: 220 10% 42%;
+  --accent: 194 80% 42%;
+  --accent-foreground: 0 0% 100%;
+  --destructive: 0 70% 50%;
+  --destructive-foreground: 0 0% 100%;
+  --success: 152 55% 36%;
+  --success-foreground: 0 0% 100%;
+  --warning: 35 88% 44%;
+  --warning-foreground: 0 0% 100%;
+  --info: 205 80% 44%;
+  --info-foreground: 0 0% 100%;
+}
+
+/* Theme: Black (pure dark neutrals) */
+.theme-black {
+  --background: 0 0% 3%;
+  --foreground: 0 0% 93%;
+  --panel: 0 0% 6%;
+  --panel-foreground: 0 0% 93%;
+  --sidebar: 0 0% 2%;
+  --sidebar-foreground: 0 0% 82%;
+  --sidebar-border: 0 0% 13%;
+  --sidebar-muted: 0 0% 54%;
+  --sidebar-active: 258 85% 66%;
+  --border: 0 0% 15%;
+  --input: 0 0% 21%;
+  --ring: 258 85% 68%;
+  --primary: 258 85% 66%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 0 0% 12%;
+  --secondary-foreground: 0 0% 88%;
+  --muted: 0 0% 11%;
+  --muted-foreground: 0 0% 62%;
+  --accent: 190 85% 55%;
+  --accent-foreground: 0 0% 6%;
+  --destructive: 0 72% 58%;
+  --destructive-foreground: 0 0% 100%;
+  --success: 152 58% 46%;
+  --success-foreground: 150 30% 8%;
+  --warning: 38 92% 56%;
+  --warning-foreground: 35 40% 10%;
+  --info: 205 90% 58%;
+  --info-foreground: 210 40% 8%;
+}
+
+/* Theme: Dark red (warm oxblood surfaces with crimson primary and amber accent) */
+.theme-darkred {
+  --background: 350 28% 7%;
+  --foreground: 20 18% 92%;
+  --panel: 350 24% 10%;
+  --panel-foreground: 20 18% 92%;
+  --sidebar: 350 32% 5%;
+  --sidebar-foreground: 20 12% 82%;
+  --sidebar-border: 350 22% 15%;
+  --sidebar-muted: 350 10% 56%;
+  --sidebar-active: 352 74% 58%;
+  --border: 350 18% 20%;
+  --input: 350 18% 26%;
+  --ring: 352 78% 62%;
+  --primary: 352 74% 56%;
+  --primary-foreground: 0 0% 100%;
+  --secondary: 350 18% 15%;
+  --secondary-foreground: 20 15% 88%;
+  --muted: 350 16% 14%;
+  --muted-foreground: 350 8% 64%;
+  --accent: 28 92% 58%;
+  --accent-foreground: 350 35% 8%;
+  --destructive: 0 74% 58%;
+  --destructive-foreground: 0 0% 100%;
+  --success: 152 52% 46%;
+  --success-foreground: 150 30% 8%;
+  --warning: 38 92% 56%;
+  --warning-foreground: 35 40% 10%;
+  --info: 205 86% 60%;
+  --info-foreground: 210 40% 8%;
+}
+
 @layer base {
   :root {
     --background: 222 22% 8%;
@@ -33,102 +132,6 @@
     --info: 205 90% 58%;
     --info-foreground: 210 40% 8%;
     --radius: 0.5rem;
-  }
-
-  /* Theme: White (light) */
-  .theme-white {
-    --background: 220 20% 97%;
-    --foreground: 222 30% 12%;
-    --panel: 0 0% 100%;
-    --panel-foreground: 222 30% 12%;
-    --sidebar: 220 22% 94%;
-    --sidebar-foreground: 222 22% 22%;
-    --sidebar-border: 220 14% 85%;
-    --sidebar-muted: 220 10% 45%;
-    --sidebar-active: 258 75% 56%;
-    --border: 220 14% 86%;
-    --input: 220 14% 80%;
-    --ring: 258 75% 58%;
-    --primary: 258 75% 56%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 220 16% 92%;
-    --secondary-foreground: 222 25% 18%;
-    --muted: 220 16% 92%;
-    --muted-foreground: 220 10% 42%;
-    --accent: 194 80% 42%;
-    --accent-foreground: 0 0% 100%;
-    --destructive: 0 70% 50%;
-    --destructive-foreground: 0 0% 100%;
-    --success: 152 55% 36%;
-    --success-foreground: 0 0% 100%;
-    --warning: 35 88% 44%;
-    --warning-foreground: 0 0% 100%;
-    --info: 205 80% 44%;
-    --info-foreground: 0 0% 100%;
-  }
-
-  /* Theme: Black (pure dark neutrals) */
-  .theme-black {
-    --background: 0 0% 3%;
-    --foreground: 0 0% 93%;
-    --panel: 0 0% 6%;
-    --panel-foreground: 0 0% 93%;
-    --sidebar: 0 0% 2%;
-    --sidebar-foreground: 0 0% 82%;
-    --sidebar-border: 0 0% 13%;
-    --sidebar-muted: 0 0% 54%;
-    --sidebar-active: 258 85% 66%;
-    --border: 0 0% 15%;
-    --input: 0 0% 21%;
-    --ring: 258 85% 68%;
-    --primary: 258 85% 66%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 0 0% 12%;
-    --secondary-foreground: 0 0% 88%;
-    --muted: 0 0% 11%;
-    --muted-foreground: 0 0% 62%;
-    --accent: 190 85% 55%;
-    --accent-foreground: 0 0% 6%;
-    --destructive: 0 72% 58%;
-    --destructive-foreground: 0 0% 100%;
-    --success: 152 58% 46%;
-    --success-foreground: 150 30% 8%;
-    --warning: 38 92% 56%;
-    --warning-foreground: 35 40% 10%;
-    --info: 205 90% 58%;
-    --info-foreground: 210 40% 8%;
-  }
-
-  /* Theme: Dark red (warm oxblood surfaces with crimson primary and amber accent) */
-  .theme-darkred {
-    --background: 350 28% 7%;
-    --foreground: 20 18% 92%;
-    --panel: 350 24% 10%;
-    --panel-foreground: 20 18% 92%;
-    --sidebar: 350 32% 5%;
-    --sidebar-foreground: 20 12% 82%;
-    --sidebar-border: 350 22% 15%;
-    --sidebar-muted: 350 10% 56%;
-    --sidebar-active: 352 74% 58%;
-    --border: 350 18% 20%;
-    --input: 350 18% 26%;
-    --ring: 352 78% 62%;
-    --primary: 352 74% 56%;
-    --primary-foreground: 0 0% 100%;
-    --secondary: 350 18% 15%;
-    --secondary-foreground: 20 15% 88%;
-    --muted: 350 16% 14%;
-    --muted-foreground: 350 8% 64%;
-    --accent: 28 92% 58%;
-    --accent-foreground: 350 35% 8%;
-    --destructive: 0 74% 58%;
-    --destructive-foreground: 0 0% 100%;
-    --success: 152 52% 46%;
-    --success-foreground: 150 30% 8%;
-    --warning: 38 92% 56%;
-    --warning-foreground: 35 40% 10%;
-    --info: 205 86% 60%;
-    --info-foreground: 210 40% 8%;
   }
 
   * {

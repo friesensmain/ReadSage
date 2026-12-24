@@ -1,48 +1,9 @@
 import { useMemo } from 'react';
-import Editor, { type BeforeMount, type OnMount } from '@monaco-editor/react';
+import Editor, { type OnMount } from '@monaco-editor/react';
 import { useUiStore } from '@/stores/ui';
 import { cn } from '@/lib/utils';
 import { useTranslation } from '@/i18n';
-
-let themesRegistered = false;
-
-const beforeMount: BeforeMount = (monaco) => {
-  if (themesRegistered) return;
-  themesRegistered = true;
-  monaco.editor.defineTheme('readsage-dark', {
-    base: 'vs-dark',
-    inherit: true,
-    rules: [
-      { token: 'comment', foreground: '6b7a90', fontStyle: 'italic' },
-      { token: 'keyword', foreground: 'c4a7ff' },
-      { token: 'string', foreground: '8fd6a8' },
-      { token: 'number', foreground: 'f0b072' },
-    ],
-    colors: {
-      'editor.background': '#0d1117',
-      'editor.lineHighlightBackground': '#161b26',
-      'editorLineNumber.foreground': '#46536b',
-      'editorLineNumber.activeForeground': '#94a3b8',
-      'editor.selectionBackground': '#4c3d8a66',
-      'editorCursor.foreground': '#a78bfa',
-      'editorGutter.background': '#0d1117',
-      'editorWidget.background': '#111827',
-      'editorWidget.border': '#263042',
-    },
-  });
-  monaco.editor.defineTheme('readsage-light', {
-    base: 'vs',
-    inherit: true,
-    rules: [],
-    colors: {
-      'editor.background': '#ffffff',
-      'editor.lineHighlightBackground': '#f1f5f9',
-      'editorLineNumber.foreground': '#94a3b8',
-      'editor.selectionBackground': '#c4b5fd66',
-      'editorGutter.background': '#ffffff',
-    },
-  });
-};
+import { configureMonacoThemes, EDITOR_THEMES } from '@/components/shared/monacoThemes';
 
 export interface CodeEditorProps {
   value: string;
@@ -101,8 +62,8 @@ export function CodeEditor({
         height={height}
         language={language}
         value={value}
-        theme={theme === 'white' ? 'readsage-light' : 'readsage-dark'}
-        beforeMount={beforeMount}
+        theme={EDITOR_THEMES[theme] ?? EDITOR_THEMES.navy}
+        beforeMount={configureMonacoThemes}
         onChange={(next) => onChange?.(next ?? '')}
         onMount={onMount}
         options={options}

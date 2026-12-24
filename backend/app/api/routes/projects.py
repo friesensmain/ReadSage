@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 from collections.abc import AsyncIterator
+from contextlib import suppress
 from typing import Any
 
 from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile
@@ -18,6 +19,7 @@ from app.auditor.auditor import audit_document
 from app.core.config import get_settings
 from app.core.errors import ConflictError, NotFoundError, ReadSageError, ValidationError
 from app.core.ratelimit import generation_limiter
+from app.core.time import to_iso_utc
 from app.database.session import SessionLocal, get_db
 from app.documentation.generator import plan_for_project, require_analysis, run_generation
 from app.documentation.sections import DOC_TYPES, SECTION_ORDER
@@ -217,7 +219,7 @@ def get_file(
 @router.post("/{project_id}/analyze", summary="Run static repository analysis")
 async def analyze_project(project: Project = Depends(get_project), db: Session = Depends(get_db)) -> dict[str, Any]:
     analysis = await asyncio.to_thread(project_service.run_analysis, db, project)
-    return {"analysis": analysis.data, "summary": analysis.summary, "created_at": analysis.created_at.isoformat() if analysis.created_at else None}
+    return {"analysis": analysis.data, "summary": analysis.summary, "created_at": to_iso_utc(analysis.created_at)}
 
 
 @router.get("/{project_id}/analysis", summary="Latest repository analysis and history")
@@ -231,9 +233,9 @@ def get_analysis(project: Project = Depends(get_project), db: Session = Depends(
     return {
         "analysis": latest.data if latest else None,
         "summary": latest.summary if latest else None,
-        "created_at": latest.created_at.isoformat() if latest and latest.created_at else None,
+        "created_at": to_iso_utc(latest.created_at) if latest else None,
         "history": [
-            {"id": a.id, "created_at": a.created_at.isoformat() if a.created_at else None, "summary": a.summary}
+            {"id": a.id, "created_at": to_iso_utc(a.created_at), "summary": a.summary}
             for a in history
         ],
     }
@@ -385,6 +387,8 @@ async def generate_document_stream(project_id: str, payload: GenerateRequest, re
     client_host = request.client.host if request.client else "local"
 
     async def event_source() -> AsyncIterator[str]:
+        # This generator owns its DB session. The generation task borrows it and
+        # must be fully awaited (including after cancellation) before close().
         db = SessionLocal()
         task: asyncio.Task[Any] | None = None
         try:
@@ -422,8 +426,10 @@ async def generate_document_stream(project_id: str, payload: GenerateRequest, re
                     yield _sse(getter.result())
                     if task not in done:
                         continue
-                else:
-                    getter.cancel()
+                    break
+                getter.cancel()
+                with suppress(asyncio.CancelledError):
+                    await getter
                 break
             while not queue.empty():
                 yield _sse(queue.get_nowait())
@@ -431,18 +437,33 @@ async def generate_document_stream(project_id: str, payload: GenerateRequest, re
                 result = task.result()
             except ReadSageError as exc:
                 yield _sse({"type": "error", "error": {"code": exc.code, "message": exc.message, "details": exc.details}})
+            except asyncio.CancelledError:
+                raise
             except Exception:  # noqa: BLE001
                 logger.exception("Generation stream failed")
                 yield _sse({"type": "error", "error": {"code": "internal_error", "message": "Generation failed unexpectedly. Check the backend log."}})
             else:
                 yield _sse({"type": "result", "result": result})
-        except asyncio.CancelledError:
-            if task is not None and not task.done():
-                task.cancel()
-            raise
         finally:
-            if task is not None and not task.done():
-                task.cancel()
+            if task is not None:
+                if not task.done():
+                    task.cancel()
+                # Wait for the task to finish before closing the session it uses,
+                # even when this stream itself is being cancelled on disconnect.
+                while not task.done():
+                    try:
+                        await asyncio.shield(task)
+                    except asyncio.CancelledError:
+                        if task.done():
+                            break
+                        continue
+                    except Exception:  # noqa: BLE001
+                        break
+                if not task.cancelled():
+                    with suppress(Exception):
+                        task.exception()
+            with suppress(Exception):
+                db.rollback()
             db.close()
 
     return StreamingResponse(
@@ -535,7 +556,7 @@ def audit(
     db.add(run)
     db.commit()
     db.refresh(run)
-    return {"audit": result, "id": run.id, "created_at": run.created_at.isoformat() if run.created_at else None}
+    return {"audit": result, "id": run.id, "created_at": to_iso_utc(run.created_at)}
 
 
 @router.get("/{project_id}/audits", summary="Audit history for a project")
@@ -554,8 +575,12 @@ def verify(
     doc = _resolve_document(db, project.id, payload.document_id)
     content = payload.content if payload.content is not None else (doc.content if doc else None)
     if content is None:
+        # Match audit behaviour: verify the most recently updated saved document.
         latest = db.scalar(
-            select(Document).where(Document.project_id == project.id, Document.doc_type == (payload.doc_type or "readme"))
+            select(Document)
+            .where(Document.project_id == project.id)
+            .order_by(Document.updated_at.desc(), Document.id.desc())
+            .limit(1)
         )
         if latest is None:
             raise ConflictError("There is no saved document to verify yet.")

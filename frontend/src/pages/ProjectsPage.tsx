@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   ArrowRight,
   FileArchive,
   FileText,
@@ -25,6 +26,7 @@ import { Alert, EmptyState, ErrorState, LoadingBlock, Spinner } from '@/componen
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Badge } from '@/components/ui/badge';
 import { ScoreBadge } from '@/components/shared/StatusBadge';
+import { importHasIssues } from '@/lib/importIssues';
 import { formatBytes, formatNumber, sourceTypeLabel, timeAgo } from '@/lib/utils';
 import { useTranslation } from '@/i18n';
 import type { ProjectDetail, ProjectSummary } from '@/types';
@@ -145,7 +147,16 @@ export function ProjectsPage() {
                             navigate(`/projects/${project.id}`);
                           }}
                         >
-                          <span className="block truncate font-medium text-foreground group-hover:text-primary">{project.name}</span>
+                          <span className="flex items-center gap-1.5 truncate font-medium text-foreground group-hover:text-primary">
+                            <span className="truncate">{project.name}</span>
+                            {importHasIssues(project.import_stats) && (
+                              <AlertTriangle
+                                className="h-3.5 w-3.5 shrink-0 text-warning"
+                                role="img"
+                                aria-label={t('importWarnings.badge')}
+                              />
+                            )}
+                          </span>
                           <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
                             {project.description || project.analysis_summary || t('projects.noDescription')}
                           </span>

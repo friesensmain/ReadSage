@@ -30,7 +30,7 @@ class Settings(BaseSettings):
     )
 
     app_name: str = "ReadSage"
-    version: str = "0.1.1"
+    version: str = "0.1.2"
     host: str = "127.0.0.1"
     port: int = 8765
 

@@ -8,7 +8,7 @@ afterEach(() => {
 
 describe('api client', () => {
   it('parses JSON responses', async () => {
-    mockFetch([['/api/health', () => jsonResponse({ status: 'ok', name: 'ReadSage', version: '0.1.1' })]]);
+    mockFetch([['/api/health', () => jsonResponse({ status: 'ok', name: 'ReadSage', version: '0.1.2' })]]);
     const health = await api.health();
     expect(health.status).toBe('ok');
   });
